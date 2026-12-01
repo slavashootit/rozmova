@@ -4,6 +4,7 @@ import Security
 /// Generic-password items under the app's own service name.
 enum Keychain {
     static let groqKey = "groq-api-key"
+    static let claudeKey = "claude-api-key"
     private static let service = "com.slava.rozmova"
 
     static func get(_ account: String) -> String? {

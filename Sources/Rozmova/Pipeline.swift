@@ -19,6 +19,12 @@ enum Pipeline {
         }
 
         var meta = try SessionMeta.load(from: layout)
+        // Calls recorded with "auto" are transcribed again in the language now set: "auto" lets
+        // Parakeet slip into English words on unclear Ukrainian speech.
+        if meta.language == "auto", Prefs.language != "auto" {
+            meta.language = Prefs.language
+            try meta.save(to: layout)
+        }
         if meta.event == nil, let link = await CalendarEvents.shared.link(forCallAt: meta.started, duration: meta.duration) {
             meta.event = link
             try meta.save(to: layout)

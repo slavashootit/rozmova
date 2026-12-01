@@ -66,6 +66,11 @@ final class SettingsModel: ObservableObject {
         didSet { if !loading { Keychain.set(groqKey.trimmingCharacters(in: .whitespacesAndNewlines), for: Keychain.groqKey) } }
     }
 
+    @Published var claudeKey = "" {
+        didSet { if !loading { Keychain.set(claudeKey.trimmingCharacters(in: .whitespacesAndNewlines), for: Keychain.claudeKey) } }
+    }
+    @Published var autoAnalysis = true { didSet { if !loading { Prefs.autoAnalysis = autoAnalysis } } }
+
     func reload() {
         loading = true
         defer { loading = false }
@@ -86,6 +91,8 @@ final class SettingsModel: ObservableObject {
         language = Prefs.language
         groqModel = Prefs.groqModel
         groqKey = Keychain.get(Keychain.groqKey) ?? ""
+        claudeKey = Keychain.get(Keychain.claudeKey) ?? ""
+        autoAnalysis = Prefs.autoAnalysis
     }
 
     /// Displays other than the main one, for "Що знімати".
@@ -365,6 +372,9 @@ private struct SpeechSettings: View {
                 Text("English").tag("en")
                 Text("Визначати автоматично").tag("auto")
             }
+            if model.language == "auto" {
+                Hint("Для розмов українською краще обрати «Українська»: в автоматичному режимі нечітка мова іноді стає англійськими словами.")
+            }
             Toggle("Розрізняти співрозмовників за голосом", isOn: $model.splitVoices)
             Hint("«Співрозмовник 1», «Співрозмовник 2»… Це здогадка: схожі голоси можуть злитися. «Я» — завжди точно.")
             if model.engine == .parakeet {
@@ -379,6 +389,18 @@ private struct SpeechSettings: View {
                 } footer: {
                     Hint("Ключ: console.groq.com → API Keys. Зберігається в Keychain.")
                 }
+            }
+            Section {
+                SecureField("Ключ Claude API", text: $model.claudeKey, prompt: Text("sk-ant-…"))
+                Toggle("Аналіз після кожного дзвінка", isOn: $model.autoAnalysis)
+            } header: {
+                Text("Звіт про дзвінок")
+            } footer: {
+                Hint("""
+                Claude читає готову розшифровку й пише докладний звіт: усі обговорені питання, \
+                домовленості, хто що робить. Звук нікуди не йде, лише текст. ≈ $0,15–0,30 за годину \
+                розмови. Ключ: platform.claude.com → API keys. Зберігається в Keychain.
+                """)
             }
         }
         .formStyle(.grouped)

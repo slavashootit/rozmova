@@ -54,6 +54,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Task.detached(priority: .background) { await Parakeet.prefetch() }
         }
 
+        // `open -a Rozmova --args --process Call_2026-12-01_11-02`: transcribe a call again
+        // (and write its report) without the dashboard, for testing.
+        let args = CommandLine.arguments
+        if let index = args.firstIndex(of: "--process"), index + 1 < args.count {
+            let name = args[index + 1]
+            if let meta = try? SessionMeta.load(from: Layout(name: name, mediaFolder: Prefs.recordingsFolder)) {
+                let media = meta.mediaFolder.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                    ?? Prefs.recordingsFolder.appendingPathComponent(name, isDirectory: true)
+                let layout = Layout(name: name, mediaFolder: media)
+                if layout.hasTracks { enqueue(layout) }
+            }
+        }
+
         applyHotKey()
         NotificationCenter.default.addObserver(forName: .rozmovaHotKeyChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyHotKey() }
@@ -232,6 +245,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let result = try await Pipeline.process(layout)
                 let body = [layout.name, result.note].compactMap { $0 }.joined(separator: "\n")
                 notifier.post(title: "Розшифровка готова", body: body, file: result.file)
+                if result.note == nil, Prefs.autoAnalysis, Claude.apiKey() != nil {
+                    cabinet.refresh()
+                    if await Analyst.shared.run(layout) != nil {
+                        notifier.post(title: "Звіт про дзвінок готовий", body: layout.name, file: result.file)
+                    } else {
+                        notifier.post(title: "Звіт про дзвінок не вдався",
+                                      body: Analyst.shared.errors[layout.name] ?? layout.name, file: result.file)
+                    }
+                }
             } catch {
                 notifier.post(title: "Обробка не вдалася",
                               body: "\(layout.name): \(error.localizedDescription)", file: layout.mediaFolder)

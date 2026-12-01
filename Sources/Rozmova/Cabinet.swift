@@ -42,7 +42,7 @@ final class CabinetWindowController {
 }
 
 enum CabinetTab: Hashable {
-    case transcript, stats, people
+    case transcript, analysis, stats, people
 }
 
 /// One AVPlayer for the selected call; clicking a line seeks it.
@@ -479,15 +479,17 @@ private struct CallDetail: View {
             }
             Picker("", selection: $player.tab) {
                 Text("Розшифровка").tag(CabinetTab.transcript)
+                Text("Аналіз").tag(CabinetTab.analysis)
                 Text("Статистика").tag(CabinetTab.stats)
                 Text("Учасники").tag(CabinetTab.people)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 420)
+            .frame(maxWidth: 520)
 
             switch player.tab {
             case .transcript: TranscriptView(call: call, player: player, query: library.query)
+            case .analysis: AnalysisView(call: call)
             case .stats: StatsView(call: call)
             case .people: PeopleView(call: call, library: library, player: player)
             }
@@ -555,6 +557,12 @@ private struct CallDetail: View {
                     Button("Скопіювати розшифровку") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(call.clipboardText, forType: .string)
+                    }
+                }
+                if !call.pieces.isEmpty, Claude.apiKey() != nil {
+                    Button(Analyst.load(call.layout) == nil ? "Зробити звіт про дзвінок" : "Зробити звіт заново") {
+                        player.tab = .analysis
+                        Task { await Analyst.shared.run(call.layout) }
                     }
                 }
                 if call.layout.hasTracks {
@@ -1217,5 +1225,120 @@ enum Format {
         if seconds < 60 { return "\(Int(seconds)) с" }
         let minutes = Int((seconds / 60).rounded())
         return minutes < 60 ? "\(minutes) хв" : "\(minutes / 60) год \(minutes % 60) хв"
+    }
+}
+
+// MARK: - Analysis
+
+/// The Claude report for the call: every question discussed, decisions, who does what.
+private struct AnalysisView: View {
+    let call: CallRecord
+    @ObservedObject private var analyst = Analyst.shared
+
+    var body: some View {
+        let layout = call.layout
+        let running = analyst.running.contains(call.id)
+        // `version` changes after every finished report, so the file is read again.
+        let report = analyst.version >= 0 ? Analyst.load(layout) : nil
+        Group {
+            if running {
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text("Claude читає розшифровку й пише звіт. Для години розмови це 1–3 хвилини.")
+                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let report {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        if let error = analyst.errors[call.id] {
+                            Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                        }
+                        Spacer()
+                        Button("Скопіювати") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(report, forType: .string)
+                        }
+                        Button("Відкрити .md") { NSWorkspace.shared.open(Analyst.file(layout)) }
+                        if Claude.apiKey() != nil {
+                            Button("Зробити заново") { Task { await analyst.run(layout) } }
+                        }
+                    }
+                    .controlSize(.small)
+                    ScrollView {
+                        MarkdownBlocks(text: report)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.trailing, 12)
+                            .textSelection(.enabled)
+                    }
+                }
+            } else {
+                VStack(spacing: 12) {
+                    Image(systemName: "doc.text.magnifyingglass").font(.system(size: 30)).foregroundStyle(.secondary)
+                    if call.pieces.isEmpty {
+                        Text("Немає розшифровки, тож аналізувати нічого.").foregroundStyle(.secondary)
+                    } else if Claude.apiKey() == nil {
+                        Text("Додай ключ Claude API в Налаштуваннях → Розшифровка, і тут з'явиться докладний звіт про дзвінок: усі питання, домовленості, хто що робить.")
+                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    } else {
+                        Text("Докладний звіт про дзвінок: усі обговорені питання, домовленості, хто що робить.")
+                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Button("Зробити звіт") { Task { await analyst.run(layout) } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    if let error = analyst.errors[call.id] {
+                        Text(error).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center)
+                    }
+                }
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+}
+
+/// Just enough Markdown for the report: headings, bullets, paragraphs, inline bold/italic.
+private struct MarkdownBlocks: View {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, raw in
+                line(raw)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func line(_ raw: String) -> some View {
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        let indent = CGFloat(raw.prefix(while: { $0 == " " }).count / 2) * 16
+        if trimmed.isEmpty {
+            Color.clear.frame(height: 2)
+        } else if trimmed == "---" {
+            Divider().padding(.vertical, 4)
+        } else if trimmed.hasPrefix("### ") {
+            inline(String(trimmed.dropFirst(4))).font(.headline).padding(.top, 4)
+        } else if trimmed.hasPrefix("## ") {
+            inline(String(trimmed.dropFirst(3))).font(.title3.weight(.semibold)).padding(.top, 8)
+        } else if trimmed.hasPrefix("# ") {
+            inline(String(trimmed.dropFirst(2))).font(.title2.weight(.bold)).padding(.top, 12)
+        } else if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("•").foregroundStyle(.secondary)
+                inline(String(trimmed.dropFirst(2)))
+            }
+            .padding(.leading, indent)
+        } else {
+            inline(trimmed).padding(.leading, indent)
+        }
+    }
+
+    private func inline(_ string: String) -> Text {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        if let attributed = try? AttributedString(markdown: string, options: options) {
+            return Text(attributed)
+        }
+        return Text(string)
     }
 }

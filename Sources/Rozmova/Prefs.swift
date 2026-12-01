@@ -155,6 +155,12 @@ enum Prefs {
         set { defaults.set(newValue, forKey: "announcedVersion") }
     }
 
+    /// After each transcript, Claude writes the call report (needs a Claude API key).
+    static var autoAnalysis: Bool {
+        get { defaults.object(forKey: "autoAnalysis") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "autoAnalysis") }
+    }
+
     /// Groq model: whisper-large-v3 (more accurate) or whisper-large-v3-turbo (cheaper).
     static var groqModel: String {
         get { defaults.string(forKey: "groqModel") ?? "whisper-large-v3" }

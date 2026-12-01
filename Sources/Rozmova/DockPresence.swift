@@ -22,6 +22,11 @@ enum DockPresence {
         }
         if NSApp.activationPolicy() != .regular {
             NSApp.setActivationPolicy(.regular)
+            // A menu-bar app switched to .regular often gets a blank Dock tile; set it explicitly.
+            if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+               let icon = NSImage(contentsOf: url) {
+                NSApp.applicationIconImage = icon
+            }
         }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
