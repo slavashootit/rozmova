@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import Foundation
 @testable import RozmovaCore
 
@@ -47,6 +48,9 @@ public enum LogicSuite {
         check("misc.updater", miscUpdater)
         check("misc.calendar", miscCalendar)
         check("misc.knownApps", miscKnownApps)
+        check("tap.prefixMatching", tapPrefixMatching)
+        check("tap.fallbackDecision", tapFallbackDecision)
+        check("tap.hostSeconds", tapHostSeconds)
         return failures
     }
 
@@ -426,5 +430,50 @@ public enum LogicSuite {
         try expectEqual(zoom?.known, true)
         let chrome = KnownApps.resolve(bundleID: "com.google.Chrome.helper", pid: 1)
         try expectEqual(chrome?.name, "Chrome")
+    }
+
+    private static func tapPrefixMatching() throws {
+        let processes: [(id: AudioObjectID, bundleID: String)] = [
+            (1, "com.google.Chrome"),
+            (2, "com.google.Chrome.helper"),
+            (3, "com.google.Chrome.helper.GPU"),
+            (4, "com.apple.Safari"),
+            (5, "com.brave.Browser.helper"),
+        ]
+        let chrome = ProcessTapSelection.matching(prefix: "com.google.Chrome", processes: processes)
+        try expectEqual(chrome, [1, 2, 3])
+        let safari = ProcessTapSelection.matching(prefix: "com.apple.Safari", processes: processes)
+        try expectEqual(safari, [4])
+        try expect(ProcessTapSelection.matching(prefix: "", processes: processes).isEmpty, "empty prefix")
+        try expect(ProcessTapSelection.matching(prefix: "com.operasoftware", processes: processes).isEmpty, "no match")
+    }
+
+    private static func tapFallbackDecision() throws {
+        try expect(
+            ProcessTapSelection.shouldFallbackToGlobal(tapSilentFor: 10, tapPeak: 0, micPeak: 0.05),
+            "silent tap + mic speech"
+        )
+        try expect(
+            !ProcessTapSelection.shouldFallbackToGlobal(tapSilentFor: 5, tapPeak: 0, micPeak: 0.05),
+            "too early"
+        )
+        try expect(
+            !ProcessTapSelection.shouldFallbackToGlobal(tapSilentFor: 10, tapPeak: 0.01, micPeak: 0.05),
+            "tap has audio"
+        )
+        try expect(
+            !ProcessTapSelection.shouldFallbackToGlobal(tapSilentFor: 10, tapPeak: 0, micPeak: 0.001),
+            "mic also quiet"
+        )
+    }
+
+    private static func tapHostSeconds() throws {
+        var stamp = AudioTimeStamp()
+        stamp.mFlags = []
+        try expectEqual(ProcessTapSelection.hostSeconds(from: stamp, fallback: 42), 42, accuracy: 0.001)
+        stamp.mFlags = .hostTimeValid
+        stamp.mHostTime = mach_absolute_time()
+        let seconds = ProcessTapSelection.hostSeconds(from: stamp, fallback: -1)
+        try expect(seconds > 0, "host time should convert to positive seconds, got \(seconds)")
     }
 }

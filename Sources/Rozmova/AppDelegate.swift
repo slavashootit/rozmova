@@ -207,15 +207,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Log.info("Recording: \(newSession.folder.path)")
             } catch {
                 try? FileManager.default.removeItem(at: newSession.folder)
-                showError(tr("Запис не почався", "Recording didn't start"), error, hint: tr("""
-                    Перевір дозволи в System Settings → Privacy & Security: «Microphone» і \
-                    «Screen & System Audio Recording» мають бути увімкнені для Rozmova. \
-                    Після зміни дозволу перезапусти програму.
-                    """, """
-                    Check System Settings → Privacy & Security: “Microphone” and \
-                    “Screen & System Audio Recording” must be on for Rozmova. \
-                    Restart the app after changing a permission.
-                    """))
+                let wantsScreen = screen ?? Prefs.recordScreen
+                let hint: String
+                if wantsScreen {
+                    hint = tr("""
+                        Перевір дозволи в System Settings → Privacy & Security: «Microphone» і \
+                        «Screen & System Audio Recording» мають бути увімкнені для Rozmova. \
+                        Після зміни дозволу перезапусти програму.
+                        """, """
+                        Check System Settings → Privacy & Security: “Microphone” and \
+                        “Screen & System Audio Recording” must be on for Rozmova. \
+                        Restart the app after changing a permission.
+                        """)
+                } else {
+                    hint = tr("""
+                        Перевір дозволи в System Settings → Privacy & Security: «Microphone» і \
+                        «Запис екрана й системного звуку» → розділ лише системного звуку \
+                        (System Audio Recording Only) для Rozmova. Після зміни дозволу перезапусти програму.
+                        """, """
+                        Check System Settings → Privacy & Security: “Microphone” and \
+                        Screen & System Audio Recording → System Audio Recording Only for Rozmova. \
+                        Restart the app after changing a permission.
+                        """)
+                }
+                showError(tr("Запис не почався", "Recording didn't start"), error, hint: hint)
             }
             starting = false
             updateStatus()

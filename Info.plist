@@ -42,5 +42,7 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Rozmova записує твій голос під час дзвінків.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Rozmova записує звук програми дзвінка (співрозмовників), без запису екрана.</string>
 </dict>
 </plist>

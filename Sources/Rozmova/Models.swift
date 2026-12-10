@@ -75,6 +75,8 @@ struct SessionMeta: Codable {
     var suggested: [String: String]?
     /// The recording was removed from the dashboard on purpose; transcript and statistics stay.
     var mediaDeleted: Bool?
+    /// How the other side was captured: `processTap`, `globalTap`, or `screenCaptureKit`.
+    var systemAudioCapture: String?
 
     /// The calendar event names a call better than a window title like "Zoom Meeting".
     var displayTitle: String {

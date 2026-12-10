@@ -28,11 +28,13 @@ final class RecordingSession {
     private var origin = CACurrentMediaTime()
     private var mic: MicRecorder?
     private var system: SystemCapture?
+    /// Process-tap capture when available (macOS 14.2+, audio-only). Held as AnyObject for older OS.
+    private var processTap: AnyObject?
     private var writers: [TrackWriter] = []
 
     var elapsed: Double { CACurrentMediaTime() - origin }
 
-    /// The call app, for recording its window.
+    /// The call app, for recording its window / scoping the process tap.
     private let appBundleID: String?
 
     init(app: String, bundleID: String? = nil, title: String?, screen: Bool, autoStop: Bool) throws {
@@ -51,25 +53,62 @@ final class RecordingSession {
         let systemWriter = try TrackWriter(url: layout.system, origin: origin)
         writers = [micWriter, systemWriter]
 
-        let system = SystemCapture(audio: systemWriter, screen: meta.hasScreen ? layout : nil, origin: origin,
-                                   source: Prefs.captureSource, appBundleID: appBundleID)
-        system.onFailure = { [weak self] error in
-            Task { @MainActor in self?.onSystemCaptureFailure?(error) }
-        }
-        try await system.start()
-        self.system = system
+        if !meta.hasScreen, #available(macOS 14.2, *), ProcessTapCapture.isAvailable {
+            let tap = ProcessTapCapture(audio: systemWriter, origin: origin, bundlePrefix: appBundleID)
+            tap.onFailure = { [weak self] error in
+                Task { @MainActor in self?.onSystemCaptureFailure?(error) }
+            }
+            tap.onPathChange = { [weak self] path in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.meta.systemAudioCapture = path.rawValue
+                    try? self.meta.save(to: self.layout)
+                }
+            }
+            // Mic first so the silence fallback can see speech on our side.
+            let mic = MicRecorder(writer: micWriter)
+            mic.onRestartFailure = { [weak self] error in
+                Task { @MainActor in self?.onMicrophoneFailure?(error) }
+            }
+            do {
+                try mic.start()
+            } catch {
+                throw error
+            }
+            self.mic = mic
+            let peakBox = mic.peakBox
+            tap.micPeakProvider = { peakBox.current() }
+            do {
+                try await tap.start()
+            } catch {
+                mic.stop()
+                self.mic = nil
+                throw error
+            }
+            self.processTap = tap
+            meta.systemAudioCapture = tap.currentPath.rawValue
+        } else {
+            let system = SystemCapture(audio: systemWriter, screen: meta.hasScreen ? layout : nil, origin: origin,
+                                       source: Prefs.captureSource, appBundleID: appBundleID)
+            system.onFailure = { [weak self] error in
+                Task { @MainActor in self?.onSystemCaptureFailure?(error) }
+            }
+            try await system.start()
+            self.system = system
+            meta.systemAudioCapture = SystemAudioCapturePath.screenCaptureKit.rawValue
 
-        let mic = MicRecorder(writer: micWriter)
-        mic.onRestartFailure = { [weak self] error in
-            Task { @MainActor in self?.onMicrophoneFailure?(error) }
+            let mic = MicRecorder(writer: micWriter)
+            mic.onRestartFailure = { [weak self] error in
+                Task { @MainActor in self?.onMicrophoneFailure?(error) }
+            }
+            do {
+                try mic.start()
+            } catch {
+                await system.stop()
+                throw error
+            }
+            self.mic = mic
         }
-        do {
-            try mic.start()
-        } catch {
-            await system.stop()
-            throw error
-        }
-        self.mic = mic
         try meta.save(to: layout)
     }
 
@@ -78,9 +117,14 @@ final class RecordingSession {
         mic?.stop()
         mic = nil
         await system?.stop()
+        if #available(macOS 14.2, *), let tap = processTap as? ProcessTapCapture {
+            meta.systemAudioCapture = tap.currentPath.rawValue
+            await tap.stop()
+        }
         writers.forEach { $0.close() }
         meta.duration = elapsed
         system = nil
+        processTap = nil
         do {
             try meta.save(to: layout)
         } catch {
