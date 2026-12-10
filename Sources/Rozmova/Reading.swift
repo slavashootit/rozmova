@@ -209,6 +209,7 @@ struct AskPage: View {
         } else {
             player.tab = .transcript
             player.cue = hit.start
+            player.reveal = hit.start
         }
         library.selection = hit.callID
         if same {

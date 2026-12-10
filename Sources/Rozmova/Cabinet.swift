@@ -64,6 +64,8 @@ final class PlayerModel: ObservableObject {
 
     /// A passage to show once `load` runs. Opening the same call seeks without reloading.
     var cue: Double?
+    /// A moment whose replica the transcript should scroll to.
+    @Published var reveal: Double?
 
     func load(_ url: URL?) {
         if url != self.url {
@@ -879,6 +881,14 @@ private struct TranscriptView: View {
                         }
                     }
                     .padding(.vertical, 4)
+                }
+                // Opened from a source of an answer: straight to that replica.
+                .task(id: player.reveal) {
+                    guard let seconds = player.reveal,
+                          let index = Bookmarks.turnIndex(at: seconds, in: call.turns) else { return }
+                    try? await Task.sleep(for: .milliseconds(300))
+                    withAnimation { proxy.scrollTo(index, anchor: .center) }
+                    player.reveal = nil
                 }
                 // Opened from a search: straight to the first match, player cued there.
                 .task(id: "\(call.id)|\(needle)") {
