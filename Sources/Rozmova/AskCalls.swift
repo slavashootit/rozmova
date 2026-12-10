@@ -76,7 +76,8 @@ enum AskCalls {
         guard provider.isReady, !hits.isEmpty else {
             return Answer(text: "", hits: hits, fromModel: false)
         }
-        let context = hits.prefix(8).map { hit in
+        let packed = provider == .apple ? AppleOnDevice.fitPassages(hits) : Array(hits.prefix(8))
+        let context = packed.map { hit in
             "[\(hit.callTitle) @ \(Timecode.string(hit.start))] \(hit.speaker): \(hit.text)"
         }.joined(separator: "\n")
         let prompt = tr("""
@@ -98,10 +99,18 @@ enum AskCalls {
             """)
         do {
             let text = try await askModel(provider: provider, prompt: prompt)
-            return Answer(text: text, hits: hits, fromModel: true)
+            return Answer(text: text, hits: packed, fromModel: true)
         } catch {
             Log.info("AskCalls model failed: \(error.localizedDescription)")
-            return Answer(text: "", hits: hits, fromModel: false)
+            #if canImport(FoundationModels)
+            if provider == .apple, AppleOnDevice.isContextOverflow(error) {
+                return Answer(text: AppleOnDeviceError.contextOverflow.localizedDescription,
+                              hits: packed, fromModel: false)
+            }
+            #endif
+            return Answer(text: tr("Не вдалося отримати відповідь моделі: \(error.localizedDescription)",
+                                   "Couldn't get a model answer: \(error.localizedDescription)"),
+                          hits: packed, fromModel: false)
         }
     }
 

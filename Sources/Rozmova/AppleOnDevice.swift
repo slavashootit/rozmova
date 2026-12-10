@@ -9,7 +9,11 @@ import FoundationModels
 /// Builds and runs without the framework on older SDKs / CI (`canImport` + availability).
 enum AppleOnDevice {
     /// Soft chunk size for the small on-device context window (characters).
-    static let chunkCharacters = 6_000
+    static let chunkCharacters = 2_500
+    /// Retry size after `exceededContextWindowSize`.
+    static let retryChunkCharacters = 1_200
+    /// Budget for AskCalls passage packing (characters of passages only).
+    static let askPassagesBudget = 2_000
 
     enum AvailabilityKind: Equatable {
         case ready
@@ -41,9 +45,7 @@ enum AppleOnDevice {
         }
 
         var settingsURL: URL? {
-            // Apple Intelligence pane (best-effort deep link).
-            URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?AppleIntelligence")
-                ?? URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension")
+            URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension")
         }
     }
 
@@ -105,37 +107,88 @@ enum AppleOnDevice {
     }
     #endif
 
-    /// Chunk a transcript, summarise parts, then merge into one markdown report (same shape as cloud).
+    /// Chunk a transcript, summarise parts, hierarchically merge. Moments only in the final merge.
     static func analyze(transcript: String, participants: String, importantMoments: String = "") async throws -> AIReport {
         #if canImport(FoundationModels)
         guard #available(macOS 26, *) else { throw AIError.noSetup }
         guard case .available = SystemLanguageModel.default.availability else {
             throw AppleOnDeviceError.unavailable(availability.hint)
         }
-        let chunks = chunk(transcript, size: chunkCharacters)
-        var partials: [String] = []
-        for (index, chunk) in chunks.enumerated() {
-            let session = LanguageModelSession()
-            let prompt = partialPrompt(chunk: chunk, index: index + 1, total: chunks.count,
-                                       participants: participants, importantMoments: importantMoments)
-            let response = try await session.respond(to: prompt)
-            partials.append(response.content)
+        do {
+            let text = try await summarize(transcript: transcript, participants: participants,
+                                           importantMoments: importantMoments, chunkSize: chunkCharacters)
+            return AIReport(text: text, model: "Apple Foundation Models",
+                            inputTokens: 0, outputTokens: 0, truncated: false)
+        } catch {
+            if isContextOverflow(error) {
+                Log.info("AppleOnDevice: context overflow, retrying with \(retryChunkCharacters)-char chunks")
+                let text = try await summarize(transcript: transcript, participants: participants,
+                                               importantMoments: importantMoments, chunkSize: retryChunkCharacters)
+                return AIReport(text: text, model: "Apple Foundation Models",
+                                inputTokens: 0, outputTokens: 0, truncated: false)
+            }
+            throw error
         }
-        let merged: String
-        if partials.count == 1 {
-            merged = partials[0]
-        } else {
-            let session = LanguageModelSession()
-            let response = try await session.respond(to: mergePrompt(partials: partials, participants: participants,
-                                                                    importantMoments: importantMoments))
-            merged = response.content
-        }
-        return AIReport(text: merged, model: "Apple Foundation Models",
-                        inputTokens: 0, outputTokens: 0, truncated: false)
         #else
         throw AIError.noSetup
         #endif
     }
+
+    #if canImport(FoundationModels)
+    @available(macOS 26, *)
+    private static func summarize(transcript: String, participants: String,
+                                  importantMoments: String, chunkSize: Int) async throws -> String {
+        let parts = chunk(transcript, size: chunkSize)
+        var partials: [String] = []
+        for (index, piece) in parts.enumerated() {
+            let session = LanguageModelSession()
+            // Moments stay out of partials to save context; only the final merge sees them.
+            let prompt = partialPrompt(chunk: piece, index: index + 1, total: parts.count, participants: participants)
+            let response = try await session.respond(to: prompt)
+            partials.append(response.content)
+        }
+        return try await hierarchicalMerge(partials, participants: participants, importantMoments: importantMoments,
+                                           chunkSize: chunkSize)
+    }
+
+    @available(macOS 26, *)
+    private static func hierarchicalMerge(_ partials: [String], participants: String,
+                                          importantMoments: String, chunkSize: Int) async throws -> String {
+        if partials.isEmpty { return "" }
+        if partials.count == 1, importantMoments.isEmpty {
+            return partials[0]
+        }
+        if partials.count == 1 {
+            let session = LanguageModelSession()
+            return try await session.respond(to: mergePrompt(partials: partials, participants: participants,
+                                                             importantMoments: importantMoments)).content
+        }
+        // Merge in batches so an hour-long call stays within the window.
+        var level = partials
+        while level.count > 1 {
+            var next: [String] = []
+            var index = 0
+            while index < level.count {
+                let end = min(index + 4, level.count)
+                let batch = Array(level[index..<end])
+                let isFinal = end == level.count && level.count <= 4
+                let session = LanguageModelSession()
+                let prompt = mergePrompt(partials: batch, participants: participants,
+                                         importantMoments: isFinal ? importantMoments : "")
+                next.append(try await session.respond(to: prompt).content)
+                index = end
+            }
+            level = next
+        }
+        return level[0]
+    }
+
+    static func isContextOverflow(_ error: Error) -> Bool {
+        let text = String(describing: error) + (error.localizedDescription)
+        return text.localizedCaseInsensitiveContains("exceededContextWindowSize")
+            || text.localizedCaseInsensitiveContains("context window")
+    }
+    #endif
 
     /// Split transcript text into overlapping-free character chunks on paragraph boundaries when possible.
     static func chunk(_ text: String, size: Int) -> [String] {
@@ -159,19 +212,33 @@ enum AppleOnDevice {
         return parts.isEmpty ? [trimmed] : parts
     }
 
-    private static func partialPrompt(chunk: String, index: Int, total: Int,
-                                      participants: String, importantMoments: String) -> String {
+    /// Pack hits into a character budget (highest score first).
+    static func fitPassages(_ hits: [AskCalls.Hit], budget: Int = askPassagesBudget) -> [AskCalls.Hit] {
+        var used = 0
+        var chosen: [AskCalls.Hit] = []
+        for hit in hits {
+            let line = "[\(hit.callTitle) @ \(Timecode.string(hit.start))] \(hit.speaker): \(hit.text)"
+            if used + line.count > budget, !chosen.isEmpty { break }
+            if line.count > budget, chosen.isEmpty {
+                chosen.append(hit)
+                break
+            }
+            chosen.append(hit)
+            used += line.count + 1
+        }
+        return chosen
+    }
+
+    private static func partialPrompt(chunk: String, index: Int, total: Int, participants: String) -> String {
         tr("""
         Ти пишеш стислий проміжний конспект частини \(index) з \(total) розшифровки дзвінка.
         Учасники: \(participants)
-        \(importantMoments)
         Збережи факти, рішення, домовленості, відкриті питання й хто що робить. Пиши структурованим Markdown.
         Частина розшифровки:
         \(chunk)
         """, """
         Write a concise intermediate summary of part \(index) of \(total) of a call transcript.
         Participants: \(participants)
-        \(importantMoments)
         Keep facts, decisions, agreements, open questions and who does what. Use structured Markdown.
         Transcript part:
         \(chunk)
@@ -202,10 +269,14 @@ enum AppleOnDevice {
 
 enum AppleOnDeviceError: LocalizedError {
     case unavailable(String)
+    case contextOverflow
 
     var errorDescription: String? {
         switch self {
         case .unavailable(let hint): return hint
+        case .contextOverflow:
+            return tr("Занадто довгий контекст для моделі на Маці. Спробуй коротше питання або менше дзвінків у відповіді.",
+                      "The on-device model’s context window is too small. Try a shorter question or fewer passages.")
         }
     }
 }
