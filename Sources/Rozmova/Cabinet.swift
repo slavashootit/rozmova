@@ -197,12 +197,13 @@ private struct AskCallsBar: View {
                 ProgressView().controlSize(.mini)
             }
             if let answer = library.askAnswer {
-                if answer.fromModel, !answer.text.isEmpty {
+                if !answer.text.isEmpty {
                     Text(answer.text)
                         .font(.caption)
                         .textSelection(.enabled)
                         .padding(6)
                         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                        .foregroundStyle(answer.fromModel ? Color.primary : Color.orange)
                 }
                 ForEach(answer.hits.prefix(5)) { hit in
                     Button {
@@ -749,13 +750,14 @@ private struct BookmarkList: View {
     }
 }
 
-/// Simple wrapping row without a FlowLayout dependency.
+/// Wrapping chips for bookmarks (several lines when needed).
 private struct FlowMarks<Content: View>: View {
     let marks: [Double]
     @ViewBuilder let content: (Double) -> Content
 
     var body: some View {
-        HStack(spacing: 8) {
+        // LazyVGrid wraps; fixed flexible columns keep chips from overflowing the call header.
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], alignment: .leading, spacing: 8) {
             ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
                 content(mark)
             }
@@ -1519,8 +1521,8 @@ private struct RemindersSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(tr("Додати задачі в Нагадування", "Add tasks to Reminders"))
                 .font(.title3.weight(.semibold))
-            Text(tr("Список за замовчуванням — «Rozmova» (створиться, якщо немає).",
-                    "Default list is “Rozmova” (created if missing)."))
+            Text(tr("Список «Rozmova» створиться при натисканні «Додати», якщо його ще немає.",
+                    "The “Rozmova” list is created when you press Add, if it doesn’t exist yet."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
             if library.reminderBusy {
@@ -1533,11 +1535,33 @@ private struct RemindersSheet: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 TextField(tr("Хто", "Who"), text: $task.who)
                                 TextField(tr("Що зробити", "What"), text: $task.what)
+                                HStack {
+                                    Toggle(tr("Дедлайн", "Due date"), isOn: Binding(
+                                        get: { $task.wrappedValue.due != nil },
+                                        set: { on in
+                                            if on {
+                                                $task.wrappedValue.due = $task.wrappedValue.due ?? Date()
+                                            } else {
+                                                $task.wrappedValue.due = nil
+                                            }
+                                        }
+                                    ))
+                                    .toggleStyle(.checkbox)
+                                    if $task.wrappedValue.due != nil {
+                                        DatePicker("", selection: Binding(
+                                            get: { $task.wrappedValue.due ?? Date() },
+                                            set: { $task.wrappedValue.due = $0 }
+                                        ), displayedComponents: .date)
+                                        .labelsHidden()
+                                    }
+                                }
                             }
                         }
                     }
                 }
                 .frame(minHeight: 220)
+                Button(tr("+ Додати рядок", "+ Add row")) { library.addBlankReminderTask() }
+                    .buttonStyle(.borderless)
             }
             if !library.reminderNote.isEmpty {
                 Text(library.reminderNote).font(.caption).foregroundStyle(.orange)
@@ -1547,10 +1571,11 @@ private struct RemindersSheet: View {
                 Spacer()
                 Button(tr("Додати", "Add")) { library.saveReminders(for: call) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(library.reminderBusy || library.reminderTasks.filter(\.included).isEmpty)
+                    .disabled(library.reminderBusy
+                              || library.reminderTasks.filter { $0.included && !$0.what.trimmingCharacters(in: .whitespaces).isEmpty }.isEmpty)
             }
         }
         .padding(20)
-        .frame(width: 480, height: 420)
+        .frame(width: 520, height: 460)
     }
 }
