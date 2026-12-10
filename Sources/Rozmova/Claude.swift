@@ -9,27 +9,36 @@ enum Claude {
     static let defaultModel = "claude-opus-5-5"
 
     static func userMessage(transcript: String, participants: String, importantMoments: String = "") -> String {
-        tr("""
+        // Head + optional moments + tail: with empty moments the text matches the pre-bookmark
+        // prompt (blank line before «Напиши звіт…» / “Write the report…”).
+        // Head ends with a newline after </transcript>; tail starts with another → blank line
+        // before «Напиши звіт…» when moments are empty (byte-identical to the pre-bookmark prompt).
+        let head = tr("""
         Учасники: \(participants)
 
         <transcript>
         \(transcript)
         </transcript>
+
         """, """
         Participants: \(participants)
 
         <transcript>
         \(transcript)
         </transcript>
+
         """)
-            + importantMoments
-            + tr("""
+        let tail = tr("""
 
         Напиши звіт про цей дзвінок за правилами.
         """, """
 
         Write the report on this call following the rules. Write it in English.
         """)
+        if importantMoments.isEmpty {
+            return head + tail
+        }
+        return head + importantMoments + tail
     }
 
     /// Lightweight completion with a custom system prompt (e.g. JSON task extraction).
