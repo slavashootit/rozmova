@@ -108,6 +108,8 @@ struct CabinetView: View {
                     CallDetail(call: call, library: library, player: player)
                 } else if library.selection == CallLibrary.calendarID {
                     CalendarView(library: library, events: CalendarEvents.shared)
+                } else if library.selection == CallLibrary.askID {
+                    AskPage(library: library)
                 } else if library.selection == CallLibrary.peopleID {
                     PeoplePage(library: library, player: player)
                 } else {
@@ -143,6 +145,10 @@ private struct CallList: View {
                 .tag(CallLibrary.calendarID)
             Label(tr("Люди", "People"), systemImage: "person.2")
                 .tag(CallLibrary.peopleID)
+            if library.askBusy || library.askAnswer != nil {
+                Label(tr("Відповідь", "Answer"), systemImage: "sparkle.magnifyingglass")
+                    .tag(CallLibrary.askID)
+            }
             ForEach(library.weeks) { week in
                 Section(week.id) {
                     ForEach(week.calls) { call in
@@ -193,42 +199,64 @@ private struct AskCallsBar: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if library.askBusy {
-                ProgressView().controlSize(.mini)
-            }
-            if let answer = library.askAnswer {
-                if !answer.text.isEmpty {
-                    ScrollView {
-                        MarkdownBlocks(text: answer.text)
-                            .font(.callout)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8)
-                    }
-                    .frame(maxHeight: 260)
-                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
-                    .foregroundStyle(answer.fromModel ? Color.primary : Color.orange)
-                }
-                ForEach(answer.hits.prefix(5)) { hit in
-                    Button {
-                        library.selection = hit.callID
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(hit.callTitle) · \(Timecode.string(hit.start))")
-                                .font(.caption2.weight(.semibold))
-                            Text("\(hit.speaker): \(hit.text)")
-                                .font(.caption2)
-                                .lineLimit(2)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
         }
         .padding(8)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+/// The answer of "Ask your calls", with the passages it came from, on the wide side.
+private struct AskPage: View {
+    @ObservedObject var library: CallLibrary
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(library.askedQuestion)
+                    .font(.title2.weight(.semibold))
+                    .textSelection(.enabled)
+                if library.askBusy {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(tr("Шукаю в дзвінках…", "Searching your calls…")).foregroundStyle(.secondary)
+                    }
+                }
+                if let answer = library.askAnswer {
+                    if !answer.text.isEmpty {
+                        MarkdownBlocks(text: answer.text)
+                            .textSelection(.enabled)
+                            .foregroundStyle(answer.fromModel ? Color.primary : Color.orange)
+                    }
+                    if answer.hits.isEmpty {
+                        Text(tr("Нічого схожого в дзвінках не знайшлося. Спробуй інші слова.",
+                                "Nothing similar found in your calls. Try other words."))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(tr("Звідки це", "Sources")).font(.headline)
+                        ForEach(answer.hits) { hit in
+                            Button {
+                                library.selection = hit.callID
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("\(hit.callTitle) · \(Timecode.string(hit.start))")
+                                        .font(.callout.weight(.semibold))
+                                    Text("\(hit.speaker): \(hit.text)")
+                                        .font(.callout)
+                                        .lineLimit(2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding(24)
+        }
     }
 }
 

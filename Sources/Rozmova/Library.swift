@@ -90,6 +90,7 @@ final class CallLibrary: ObservableObject {
     static let overviewID = "overview"
     static let calendarID = "calendar"
     static let peopleID = "people"
+    static let askID = "ask"
 
     /// Everyone with voice samples, for the "Люди" page.
     @Published private(set) var people: [Person] = []
@@ -139,11 +140,16 @@ final class CallLibrary: ObservableObject {
 
     var shortCalls: [CallRecord] { calls.filter(\.isShort) }
 
+    /// The question the shown answer belongs to (the field may be edited meanwhile).
+    private(set) var askedQuestion = ""
+
     func askCalls() {
         let q = askQuery
         guard !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !askBusy else { return }
         askBusy = true
         askAnswer = nil
+        askedQuestion = q
+        selection = Self.askID
         let snapshot = calls
         Task {
             let answer = await AskCalls.answer(query: q, calls: snapshot)
@@ -237,7 +243,7 @@ final class CallLibrary: ObservableObject {
                 self.calls = loaded
                 self.linkEvents()
                 self.people = People.load()
-                let pages = [Self.overviewID, Self.calendarID, Self.peopleID]
+                let pages = [Self.overviewID, Self.calendarID, Self.peopleID, Self.askID]
                 if self.selection == nil
                     || (!pages.contains(self.selection!) && !self.calls.contains(where: { $0.id == self.selection })) {
                     self.selection = Self.overviewID
