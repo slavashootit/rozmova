@@ -55,8 +55,21 @@ enum Prefs {
 
     /// Language code: "uk", "en" or "auto".
     static var language: String {
-        get { defaults.string(forKey: "language") ?? "uk" }
+        get { defaults.string(forKey: "language") ?? defaults.string(forKey: "languageDefault") ?? "uk" }
         set { defaults.set(newValue, forKey: "language") }
+    }
+
+    /// Decides once, on the first launch, what `language` means until the user picks one:
+    /// a fresh install with an English interface detects the language, anyone who already used
+    /// the app keeps Ukrainian. Call before anything is written to the app folder.
+    static func settleLanguageDefault() {
+        guard defaults.object(forKey: "languageDefault") == nil else { return }
+        let used = ["lastRecording", "recordingsFolder", "autoMode", "engine", "period", "announcedVersion"]
+            .contains { defaults.object(forKey: $0) != nil }
+            || ["History", "Raw", "People", "Calls"].contains {
+                FileManager.default.fileExists(atPath: appFolder.appendingPathComponent($0).path)
+            }
+        defaults.set(!used && L10n.isEnglish ? "auto" : "uk", forKey: "languageDefault")
     }
 
     /// Bundle IDs the user marked as "not a call" (dictation apps and the like).

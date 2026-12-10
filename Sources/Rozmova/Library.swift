@@ -16,15 +16,19 @@ struct CallRecord: Identifiable {
 
     /// The event, else who was there, else the app: "Олексій, Максим" beats `Meet: "grz-torn-ecj"`.
     var title: String {
-        if let event = meta.event?.title { return event }
-        let people = speakers.filter { $0 != Transcriber.me }.map { name(of: $0) }
-            .filter { !$0.hasPrefix(Transcriber.them) }
+        if let event = meta.event?.title { return Labels.eventTitle(event) }
+        // Unnamed voices are left out: checked on the stored label, then shown translated.
+        let people = speakers.filter { speaker in
+            let custom = meta.speakerNames?[speaker] ?? ""
+            return speaker != Transcriber.me && !(custom.isEmpty ? speaker : custom).hasPrefix(Transcriber.them)
+        }
+        .map { name(of: $0) }
         let unique = people.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         if !unique.isEmpty {
             let shown = unique.prefix(3).joined(separator: ", ")
-            return unique.count > 3 ? shown + " і ще \(unique.count - 3)" : shown
+            return unique.count > 3 ? shown + tr(" і ще \(unique.count - 3)", " and \(unique.count - 3) more") : shown
         }
-        if meta.title?.hasPrefix("Meet:") == true { return "Зустріч у Meet" }
+        if meta.title?.hasPrefix("Meet:") == true { return tr("Зустріч у Meet", "Meet meeting") }
         return meta.displayTitle
     }
 
@@ -51,7 +55,7 @@ struct CallRecord: Identifiable {
 
     func name(of speaker: String) -> String {
         let custom = meta.speakerNames?[speaker] ?? ""
-        return custom.isEmpty ? speaker : custom
+        return Labels.speaker(custom.isEmpty ? speaker : custom)
     }
 
     /// Lowercased title, app and everything said, for search.
@@ -63,8 +67,8 @@ struct CallRecord: Identifiable {
         self.id = id
         self.meta = meta
         self.pieces = pieces
-        self.searchText = ([meta.displayTitle, meta.app] + (meta.speakerNames ?? [:]).values + pieces.map(\.text)).joined(separator: " ").lowercased()
-        self.stats = pieces.isEmpty ? nil : CallStats(pieces: pieces)
+        self.searchText = ([meta.displayTitle, meta.app, Labels.app(meta.app)] + (meta.speakerNames ?? [:]).values + pieces.map(\.text)).joined(separator: " ").lowercased()
+        self.stats = pieces.isEmpty ? nil : CallStats(pieces: pieces, language: meta.language)
     }
 
     var summary: CallSummary {
@@ -196,13 +200,14 @@ final class CallLibrary: ObservableObject {
         let found = needle.isEmpty ? calls.filter { !$0.isShort } : calls.filter { $0.searchText.contains(needle) }
         let calendar = Calendar(identifier: .iso8601)
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "uk_UA")
-        formatter.dateFormat = "d MMM"
+        formatter.locale = L10n.locale
+        formatter.dateFormat = tr("d MMM", "MMM d")
         var groups: [WeekGroup] = []
         for call in found {
             guard let week = calendar.dateInterval(of: .weekOfYear, for: call.meta.started) else { continue }
             let end = week.end.addingTimeInterval(-1)
-            let title = "Тиждень \(formatter.string(from: week.start)) – \(formatter.string(from: end))"
+            let range = "\(formatter.string(from: week.start)) – \(formatter.string(from: end))"
+            let title = tr("Тиждень \(range)", range)
             if let last = groups.last, last.id == title {
                 groups[groups.count - 1] = WeekGroup(id: title, calls: last.calls + [call])
             } else {
@@ -272,8 +277,10 @@ final class CallLibrary: ObservableObject {
         let real = calls.filter { !$0.isShort }
         guard let first = real.last?.meta.started else { return nil }
         let short = calls.count - real.count
-        return "В історії \(Format.calls(real.count)) з \(Format.shortDay(first))"
-            + (short > 0 ? " · ще \(short) коротких записів не в цифрах" : "")
+        return tr("В історії \(Format.calls(real.count)) з \(Format.shortDay(first))",
+                  "\(Format.calls(real.count)) in history since \(Format.shortDay(first))")
+            + (short > 0 ? tr(" · ще \(short) коротких записів не в цифрах",
+                              " · \(plural(short, "short recording")) not counted") : "")
     }
 
     /// Saves the name, rewrites the .txt with it and remembers the voice under that name.

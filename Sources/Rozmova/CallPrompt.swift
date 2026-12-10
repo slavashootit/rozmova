@@ -147,9 +147,9 @@ struct CallPromptView: View {
             HStack(alignment: .top, spacing: 12) {
                 appIcon
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Дзвінок у \(model.appName)")
+                    Text(tr("Дзвінок у \(model.appName)", "Call in \(model.appName)"))
                         .font(.system(size: 14, weight: .semibold))
-                    Text(model.title ?? "Записати цю розмову?")
+                    Text(model.title.map(Labels.eventTitle) ?? tr("Записати цю розмову?", "Record this conversation?"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -163,7 +163,7 @@ struct CallPromptView: View {
                         .background(Circle().fill(Color.primary.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
-                .help("Закрити")
+                .help(tr("Закрити", "Close"))
             }
 
             HStack(spacing: 8) {
@@ -179,25 +179,25 @@ struct CallPromptView: View {
                             } animation: { _ in
                                 .easeInOut(duration: 0.9)
                             }
-                        Text("Записати")
+                        Text(tr("Записати", "Record"))
                     }
                 }
                 .buttonStyle(PillButtonStyle(prominent: true))
                 .keyboardShortcut(.defaultAction)
 
-                Button("Не зараз", action: model.onDismiss)
+                Button(tr("Не зараз", "Not now"), action: model.onDismiss)
                     .buttonStyle(PillButtonStyle(prominent: false))
             }
 
             HStack {
-                Toggle("Разом із записом екрана", isOn: $model.recordScreen)
+                Toggle(tr("Разом із записом екрана", "Record the screen too"), isOn: $model.recordScreen)
                     .toggleStyle(.checkbox)
                 Spacer(minLength: 8)
                 if !model.known {
-                    Button("Це не дзвінок", action: model.onNeverAsk)
+                    Button(tr("Це не дзвінок", "Not a call"), action: model.onNeverAsk)
                         .buttonStyle(.plain)
                         .underline()
-                        .help("Більше не питати для \(model.appName)")
+                        .help(tr("Більше не питати для \(model.appName)", "Don't ask again for \(model.appName)"))
                 }
             }
             .font(.system(size: 11))

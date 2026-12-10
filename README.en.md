@@ -7,7 +7,7 @@
 **Records calls from any app on your Mac and transcribes them right on the device.**<br>
 No bot joining the call, no minute limits, no subscription.
 
-**[slavashootit.github.io/rozmova](https://slavashootit.github.io/rozmova/)** · [Українською](README.md)
+**[slavashootit.github.io/rozmova](https://slavashootit.github.io/rozmova/en/)** · [Українською](README.md)
 
 [![Download](https://img.shields.io/github/v/release/slavashootit/rozmova?label=Download&style=for-the-badge&color=14a37d)](https://github.com/slavashootit/rozmova/releases/latest)
 
@@ -15,11 +15,11 @@ No bot joining the call, no minute limits, no subscription.
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%2B-black)
 ![License MIT](https://img.shields.io/badge/license-MIT-blue)
 
-<img src="docs/screenshots/prompt.png" alt="Rozmova noticed a call and asks whether to record it" width="900">
+<img src="docs/img/en/overview.webp" alt="Rozmova: overview of your calls" width="900">
 
 </div>
 
-> The app interface is in Ukrainian. Transcription works for 25 European languages, English included.
+> The interface is available in English and Ukrainian (Settings → Interface language). Transcription works for 25 European languages, English included.
 
 ## Why
 
@@ -61,15 +61,15 @@ conversation on your Mac. Recordings and transcripts never leave it.
 
 <div align="center">
 
-<img src="docs/screenshots/overview.png" alt="Overview: calls, hours, pace, activity" width="900">
+<img src="docs/img/en/overview.webp" alt="Overview: calls, hours, pace, activity" width="900">
 
-<img src="docs/screenshots/call.png" alt="A call: player and transcript" width="900">
+<img src="docs/img/en/call.webp" alt="A call: player and transcript" width="900">
 
-<img src="docs/screenshots/people.png" alt="People: voice samples for each person" width="900">
+<img src="docs/img/en/people.webp" alt="People: voice samples for each person" width="900">
 
-<img src="docs/screenshots/stats.png" alt="Stats for one call" width="900">
+<img src="docs/img/en/stats.webp" alt="Stats for one call" width="900">
 
-<img src="docs/screenshots/calendar.png" alt="Calendar of calls and meetings" width="900">
+<img src="docs/img/en/calendar.webp" alt="Calendar of calls and meetings" width="900">
 
 </div>
 

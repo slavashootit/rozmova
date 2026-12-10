@@ -23,7 +23,7 @@ enum Claude {
 
     static func analyze(transcript: String, participants: String) async throws -> Report {
         guard let key = apiKey() else { throw ClaudeError.noKey }
-        let user = """
+        let user = tr("""
         Учасники: \(participants)
 
         <transcript>
@@ -31,7 +31,15 @@ enum Claude {
         </transcript>
 
         Напиши звіт про цей дзвінок за правилами.
-        """
+        """, """
+        Participants: \(participants)
+
+        <transcript>
+        \(transcript)
+        </transcript>
+
+        Write the report on this call following the rules. Write it in English.
+        """)
         let body: [String: Any] = [
             "model": model,
             "max_tokens": 64000,
@@ -39,7 +47,7 @@ enum Claude {
             "output_config": ["effort": "high"],
             // A policy decline on one model is retried on another inside the same call.
             "fallbacks": "default",
-            "system": systemPrompt,
+            "system": tr(systemPrompt, englishSystemPrompt),
             "messages": [["role": "user", "content": user]],
         ]
 
@@ -71,7 +79,7 @@ enum Claude {
             }
             return try await read(bytes)
         }
-        throw ClaudeError.api(529, "сервіс перевантажений, спробуй пізніше")
+        throw ClaudeError.api(529, tr("сервіс перевантажений, спробуй пізніше", "the service is overloaded, try again later"))
     }
 
     /// Server-sent events: text deltas make the report; message_delta carries the stop reason.
@@ -103,14 +111,14 @@ enum Claude {
                 }
             case "error":
                 let error = json["error"] as? [String: Any]
-                throw ClaudeError.api(0, error?["message"] as? String ?? "помилка під час відповіді")
+                throw ClaudeError.api(0, error?["message"] as? String ?? tr("помилка під час відповіді", "error while answering"))
             default:
                 break
             }
         }
         if stop == "refusal" { throw ClaudeError.refused }
         let report = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !report.isEmpty else { throw ClaudeError.api(0, "порожня відповідь") }
+        guard !report.isEmpty else { throw ClaudeError.api(0, tr("порожня відповідь", "empty answer")) }
         return Report(text: report, inputTokens: input, outputTokens: output, truncated: stop == "max_tokens")
     }
 
@@ -163,6 +171,48 @@ enum Claude {
     питання. Не описуй, хто коли підключився чи пішов, якщо це не впливає на справу. Не \
     додавай порад і оцінок, яких не було в розмові. Без вступу й прощання.
     """
+
+    static let englishSystemPrompt = """
+    You write a short working summary of a call for the person who ran it (“Me”, or «Я», in the \
+    transcript). The goal: within a minute it is clear what to do next, with no need to open the \
+    transcript. Every task, decision, concrete requirement, number, name and open question must \
+    stay. Missing the substance is the worst mistake. Retelling the lines, who said what in turn, \
+    repetition and small talk are not needed.
+
+    About the transcript. An automatic speech recognition model made it: expect misheard words, \
+    mixed languages, odd spellings of names, broken sentences. Recover the meaning from context, \
+    but do not make things up. Whatever you could not understand but matters for the work goes \
+    into open questions, marked “(unclear)”. Skip what is unclear and unimportant. Take names \
+    from the transcript; “Speaker 1, 2…” (or «Співрозмовник 1, 2…») are voices without a name. \
+    If the name is clear from context (someone addresses them), use it. Call the author of the \
+    report by name if known, otherwise “Me”.
+
+    Format: Markdown, in English whatever language the call was in, plain natural language. No \
+    tables and no timecodes.
+
+    **Call title** (one line: topic, with participants in brackets)
+
+    **In short.** 1–3 sentences: which tasks or questions, the main decision, urgency.
+
+    Then one block per topic of the conversation (a task, a product, a question), in logical \
+    order, not in the order of the lines. The topic heading is bold, with where it is done or \
+    stored in brackets if that was said. Under it short bullets: what has to be done, \
+    requirements, concrete data (sizes, numbers, names, tools, channels), decisions and reasons \
+    if they matter. Merge similar details into one bullet with commas. A minor topic needs only \
+    one line.
+
+    **Who does what**
+    - **Name:** actions separated by commas, in order. A deadline only if one was named.
+
+    **Open questions**
+    - What is still unanswered or needs checking. One line each.
+
+    Do not repeat the same thing in different blocks. Do not add separate “Participants”, \
+    “Agreements”, “Numbers” or “Doubtful places” sections: all of that already belongs to topics, \
+    tasks and open questions. Do not describe who joined or left when unless it affects the work. \
+    Do not add advice or judgements that were not in the conversation. No introduction and no \
+    sign-off.
+    """
 }
 
 enum ClaudeError: LocalizedError {
@@ -172,11 +222,11 @@ enum ClaudeError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noKey: return "Немає ключа Claude API (Налаштування → Розшифровка)."
-        case .refused: return "Claude відмовився аналізувати цей запис."
+        case .noKey: return tr("Немає ключа Claude API (Налаштування → Розшифровка).", "No Claude API key (Settings → Speech).")
+        case .refused: return tr("Claude відмовився аналізувати цей запис.", "Claude declined to analyze this recording.")
         case .api(let status, let message):
             switch status {
-            case 401: return "Ключ Claude API не підходить: \(message)"
+            case 401: return tr("Ключ Claude API не підходить: \(message)", "Claude API key rejected: \(message)")
             case 0: return "Claude: \(message)"
             default: return "Claude \(status): \(message)"
             }
@@ -217,10 +267,10 @@ final class Analyst: ObservableObject {
                                                   participants: Self.participants(meta, layout: layout))
             let formatter = DateFormatter()
             formatter.dateFormat = "yyyy-MM-dd HH:mm"
-            var footer = "\n\n---\n_Аналіз: \(Claude.model), \(formatter.string(from: Date())), " +
+            var footer = "\n\n---\n_" + tr("Аналіз", "Analysis") + ": \(Claude.model), \(formatter.string(from: Date())), " +
                 String(format: "≈ $%.2f", Claude.cost(report)) + "_"
             if report.truncated {
-                footer = "\n\n_Звіт обірвано на ліміті довжини._" + footer
+                footer = "\n\n_" + tr("Звіт обірвано на ліміті довжини.", "The report was cut off at the length limit.") + "_" + footer
             }
             let file = Self.file(layout)
             try (report.text + footer + "\n").write(to: file, atomically: true, encoding: .utf8)
@@ -238,13 +288,13 @@ final class Analyst: ObservableObject {
         let labels = Set(SegmentsFile.load(layout).map(\.speaker))
         let names = meta?.speakerNames ?? [:]
         var list = labels.sorted().map { label -> String in
-            if let name = names[label], !name.isEmpty, name != label { return "\(name) (\(label))" }
-            return label
+            if let name = names[label], !name.isEmpty, name != label { return "\(name) (\(Labels.speaker(label)))" }
+            return Labels.speaker(label)
         }
         if let attendees = meta?.event?.attendees, !attendees.isEmpty {
-            list.append("запрошені в календарі: " + attendees.joined(separator: ", "))
+            list.append(tr("запрошені в календарі", "invited in the calendar") + ": " + attendees.joined(separator: ", "))
         }
-        if let title = meta?.displayTitle { list.append("дзвінок: \(title)") }
-        return list.isEmpty ? "невідомо" : list.joined(separator: "; ")
+        if let title = meta?.displayTitle { list.append(tr("дзвінок: \(title)", "call: \(title)")) }
+        return list.isEmpty ? tr("невідомо", "unknown") : list.joined(separator: "; ")
     }
 }

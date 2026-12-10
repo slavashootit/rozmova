@@ -6,14 +6,14 @@ enum Transcript {
     static func text(meta: SessionMeta, name: String, turns: [Segment]) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        var header = "\(name)\n\(formatter.string(from: meta.started)) · \(meta.app)"
+        var header = "\(name)\n\(formatter.string(from: meta.started)) · \(Labels.app(meta.app))"
         if let title = meta.event?.title ?? meta.title, !title.isEmpty, title != meta.app {
-            header += " · \(title)"
+            header += " · \(Labels.eventTitle(title))"
         }
-        header += " · \(Int((meta.duration / 60).rounded())) хв"
+        header += " · \(Int((meta.duration / 60).rounded())) " + tr("хв", "min")
         let names = meta.speakerNames ?? [:]
-        let lines = turns.map { "[\(Timecode.string($0.start))] \(names[$0.speaker] ?? $0.speaker): \($0.text)" }
-        let body = lines.isEmpty ? "Мови в записі не знайшлося." : lines.joined(separator: "\n\n")
+        let lines = turns.map { "[\(Timecode.string($0.start))] \(Labels.speaker(names[$0.speaker] ?? $0.speaker)): \($0.text)" }
+        let body = lines.isEmpty ? tr("Мови в записі не знайшлося.", "No speech found in the recording.") : lines.joined(separator: "\n\n")
         return header + "\n\n" + body + "\n"
     }
 

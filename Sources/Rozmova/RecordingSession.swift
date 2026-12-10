@@ -7,8 +7,8 @@ enum RecorderError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noMicrophone: return "Не знайшов мікрофон."
-        case .noDisplay: return "Не знайшов дисплей для запису."
+        case .noMicrophone: return tr("Не знайшов мікрофон.", "No microphone found.")
+        case .noDisplay: return tr("Не знайшов дисплей для запису.", "No display found to record.")
         }
     }
 }

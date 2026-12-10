@@ -28,7 +28,8 @@ struct CallStats {
     let responsePause: Double?
     let fillers: [(word: String, count: Int)]
 
-    init(pieces: [Segment]) {
+    /// `language` is the call's: "uk", "en" or "auto".
+    init(pieces: [Segment], language: String = "uk") {
         let me = Transcriber.me
         let mine = pieces.filter { $0.speaker == me }
 
@@ -96,7 +97,7 @@ struct CallStats {
         responsePause = pauses.isEmpty ? nil : pauses.reduce(0, +) / Double(pauses.count)
 
         let myText = " " + mine.map { Self.words($0.text).joined(separator: " ") }.joined(separator: " ") + " "
-        fillers = Self.fillerWords.compactMap { word in
+        fillers = Self.fillers(for: language, text: myText).compactMap { word in
             let count = myText.components(separatedBy: " \(word) ").count - 1
             return count > 0 ? (word: word, count: count) : nil
         }
@@ -108,6 +109,24 @@ struct CallStats {
         "ну", "типу", "короче", "коротше", "як би", "ніби", "значить", "в принципі", "так би мовити",
         "загалом", "е", "ее", "еее", "ем", "емм", "мм", "ммм",
     ]
+
+    /// Only unambiguous ones: "like" or "actually" are mostly ordinary words.
+    private static let englishFillerWords = [
+        "um", "umm", "uh", "uhh", "uhm", "erm", "hmm", "mm", "you know", "i mean", "basically",
+        "literally", "sort of", "kind of",
+    ]
+
+    /// With "auto" the script of your own words decides.
+    private static func fillers(for language: String, text: String) -> [String] {
+        switch language {
+        case "en": return englishFillerWords
+        case "auto":
+            let latin = text.unicodeScalars.filter { $0.isASCII && $0.properties.isAlphabetic }.count
+            let cyrillic = text.unicodeScalars.filter { (0x0400...0x04FF).contains($0.value) }.count
+            return latin > cyrillic ? englishFillerWords : fillerWords
+        default: return fillerWords
+        }
+    }
 
     static func words(_ text: String) -> [String] {
         text.lowercased()
@@ -133,11 +152,11 @@ enum Period: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .week: return "Тиждень"
-        case .month: return "Місяць"
-        case .quarter: return "3 місяці"
-        case .year: return "Рік"
-        case .all: return "Увесь час"
+        case .week: return tr("Тиждень", "Week")
+        case .month: return tr("Місяць", "Month")
+        case .quarter: return tr("3 місяці", "3 Months")
+        case .year: return tr("Рік", "Year")
+        case .all: return tr("Увесь час", "All Time")
         }
     }
 
@@ -209,14 +228,16 @@ struct Overview {
     let trend: [TrendPoint]
     let people: [Person]
 
-    static let weekdayLabels = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
+    static var weekdayLabels: [String] {
+        L10n.isEnglish ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
+    }
 
     init(_ all: [CallSummary], period: Period, now: Date = Date()) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.firstWeekday = 2
         let from = period.start(now: now, calendar: calendar)
         let list = all.filter { from == nil || $0.started >= from! }.sorted { $0.started < $1.started }
-        let me = "Я"
+        let me = Transcriber.me
 
         calls = list.count
         hours = list.reduce(0) { $0 + $1.duration } / 3600

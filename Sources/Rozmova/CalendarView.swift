@@ -23,12 +23,12 @@ enum DayItem: Identifiable {
 
 /// The days shown for a month: whole weeks, Monday first.
 struct MonthGrid {
-    static let calendar: Calendar = {
+    static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = Locale(identifier: "uk_UA")
+        calendar.locale = L10n.locale
         calendar.firstWeekday = 2
         return calendar
-    }()
+    }
 
     let first: Date
     let days: [Date]
@@ -52,7 +52,7 @@ struct MonthGrid {
 
     var title: String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "uk_UA")
+        formatter.locale = L10n.locale
         formatter.dateFormat = "LLLL yyyy"
         return formatter.string(from: first).capitalizedFirst
     }
@@ -63,7 +63,7 @@ struct CalendarView: View {
     @ObservedObject var library: CallLibrary
     @ObservedObject var events: CalendarEvents
 
-    private static let weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
+    private static var weekdays: [String] { Overview.weekdayLabels }
 
     var body: some View {
         let grid = MonthGrid(month: library.month)
@@ -111,19 +111,20 @@ struct CalendarView: View {
             Text(grid.title).font(.largeTitle.bold())
             if !calls.isEmpty {
                 let hours = calls.reduce(0) { $0 + $1.meta.duration } / 3600
-                Text("Дзвінків: \(calls.count) · \(String(format: "%.1f", hours)) год")
+                Text(tr("Дзвінків: \(calls.count) · \(String(format: "%.1f", hours)) год",
+                        "Calls: \(calls.count) · \(String(format: "%.1f", hours)) h"))
                     .foregroundStyle(.secondary)
             }
             Spacer()
             HStack(spacing: 6) {
                 Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-                    .help("Попередній місяць")
-                Button("Сьогодні") {
+                    .help(tr("Попередній місяць", "Previous month"))
+                Button(tr("Сьогодні", "Today")) {
                     library.month = Date()
                     library.day = Date()
                 }
                 Button { shift(1) } label: { Image(systemName: "chevron.right") }
-                    .help("Наступний місяць")
+                    .help(tr("Наступний місяць", "Next month"))
             }
             .buttonStyle(.bordered)
         }
@@ -136,11 +137,12 @@ struct CalendarView: View {
     }
 
     private var connect: some View {
-        Card("Зустрічі з Календаря macOS", subtitle: nil) {
-            Text("Підключи Календар, і зустрічі з'являться поруч із дзвінками, а записи отримають назви подій замість «Дзвінок у Zoom». Rozmova лише читає календар і нічого в ньому не змінює.")
+        Card(tr("Зустрічі з Календаря macOS", "Meetings from macOS Calendar"), subtitle: nil) {
+            Text(tr("Підключи Календар, і зустрічі з'являться поруч із дзвінками, а записи отримають назви подій замість «Дзвінок у Zoom». Rozmova лише читає календар і нічого в ньому не змінює.",
+                    "Connect Calendar to see meetings next to your calls and name recordings after events instead of “Call in Zoom”. Rozmova only reads the calendar and never changes it."))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(events.canAsk ? "Підключити Календар" : "Відкрити налаштування приватності") {
+            Button(events.canAsk ? tr("Підключити Календар", "Connect Calendar") : tr("Відкрити налаштування приватності", "Open Privacy Settings")) {
                 if events.canAsk {
                     Task {
                         await events.requestAccess()
@@ -157,7 +159,7 @@ struct CalendarView: View {
     private func agenda(_ day: Date, items: [DayItem]) -> some View {
         Card(Format.day(day).capitalizedFirst, subtitle: nil) {
             if items.isEmpty {
-                Text("У цей день нічого немає.").foregroundStyle(.secondary)
+                Text(tr("У цей день нічого немає.", "Nothing on this day.")).foregroundStyle(.secondary)
             }
             ForEach(items) { item in
                 switch item {
@@ -190,7 +192,7 @@ struct CalendarView: View {
                                 if event.isOnline {
                                     Image(systemName: "video.fill").font(.caption).foregroundStyle(.secondary)
                                 }
-                                Text(event.title).lineLimit(1)
+                                Text(Labels.eventTitle(event.title)).lineLimit(1)
                             }
                             Text(Format.timeRange(event.start, event.end.timeIntervalSince(event.start)) + " · " + event.calendar)
                                 .font(.caption)
@@ -200,9 +202,9 @@ struct CalendarView: View {
                         // Offline events are just shown: there was nothing to record.
                         if let link = event.onlineLink {
                             if event.end < Date() {
-                                Text("не записано").font(.caption).foregroundStyle(.secondary)
+                                Text(tr("не записано", "not recorded")).font(.caption).foregroundStyle(.secondary)
                             } else {
-                                Button("Приєднатися") { NSWorkspace.shared.open(link) }
+                                Button(tr("Приєднатися", "Join")) { NSWorkspace.shared.open(link) }
                                     .controlSize(.small)
                             }
                         }
@@ -272,7 +274,7 @@ private struct DayCell: View {
                 line(item)
             }
             if items.count > Self.limit {
-                Text("ще \(items.count - Self.limit)")
+                Text(tr("ще \(items.count - Self.limit)", "\(items.count - Self.limit) more"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .padding(.leading, 4)
@@ -321,11 +323,11 @@ private struct DayCell: View {
                     Circle().strokeBorder(Color(nsColor: event.color), lineWidth: 1.5).frame(width: 6, height: 6)
                 }
                 Text(Self.time(event.start)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                Text(event.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(Labels.eventTitle(event.title)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             .padding(.horizontal, 4)
             .padding(.vertical, 2)
-            .help("\(event.title), \(event.calendar)" + (event.isOnline ? ", онлайн" : ""))
+            .help("\(Labels.eventTitle(event.title)), \(event.calendar)" + (event.isOnline ? tr(", онлайн", ", online") : ""))
         }
     }
 

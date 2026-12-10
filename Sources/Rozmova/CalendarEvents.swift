@@ -79,7 +79,7 @@ final class CalendarEvents: ObservableObject {
             .map { event in
                 CalEvent(
                     id: "\(event.eventIdentifier ?? event.calendarItemIdentifier)@\(event.startDate.timeIntervalSince1970)",
-                    title: (event.title ?? "").isEmpty ? "Без назви" : event.title,
+                    title: (event.title ?? "").isEmpty ? Labels.untitledEvent : event.title,
                     start: event.startDate,
                     end: event.endDate,
                     calendar: event.calendar.title,

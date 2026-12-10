@@ -3,7 +3,7 @@ import AVFoundation
 enum MixdownError: LocalizedError {
     case cannotExport
 
-    var errorDescription: String? { "Не вдалося зібрати файл розмови." }
+    var errorDescription: String? { tr("Не вдалося зібрати файл розмови.", "Couldn't build the conversation file.") }
 }
 
 /// Right after a call: both sides mixed into one .m4a (to upload anywhere) and the screen video

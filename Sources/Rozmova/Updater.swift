@@ -74,7 +74,7 @@ final class Updater: ObservableObject {
                   let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let tag = json["tag_name"] as? String,
                   let page = (json["html_url"] as? String).flatMap(URL.init(string:)) else {
-                phase = .failed("GitHub не відповів як слід")
+                phase = .failed(tr("GitHub не відповів як слід", "GitHub didn't respond properly"))
                 return
             }
             lastChecked = Date()
@@ -94,14 +94,14 @@ final class Updater: ObservableObject {
             phase = .available
             onFound?(release)
         } catch {
-            phase = .failed("Немає зв'язку з GitHub")
+            phase = .failed(tr("Немає зв'язку з GitHub", "Can't reach GitHub"))
         }
     }
 
     func install() {
         guard let release = available else { return }
         if case .installing = phase { return }
-        phase = .installing("Завантажую \(release.version)…")
+        phase = .installing(tr("Завантажую \(release.version)…", "Downloading \(release.version)…"))
         Task.detached(priority: .userInitiated) { [config] in
             do {
                 let newApp = try await Self.prepare(release, config: config) { text in
@@ -122,8 +122,8 @@ final class Updater: ObservableObject {
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
 
         let (downloaded, response) = try await URLSession.shared.download(from: release.asset)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw fail("Не вдалося завантажити оновлення") }
-        progress("Розпаковую…")
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw fail(tr("Не вдалося завантажити оновлення", "Couldn't download the update")) }
+        progress(tr("Розпаковую…", "Unpacking…"))
         let unpacked = work.appendingPathComponent("x")
         if release.asset.pathExtension.lowercased() == "dmg" {
             let dmg = work.appendingPathComponent("update.dmg")
@@ -132,7 +132,7 @@ final class Updater: ObservableObject {
             try run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount.path, dmg.path])
             defer { _ = try? run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount.path]) }
             guard let inside = try FileManager.default.contentsOfDirectory(at: mount, includingPropertiesForKeys: nil)
-                .first(where: { $0.pathExtension == "app" }) else { throw fail("В образі немає застосунку") }
+                .first(where: { $0.pathExtension == "app" }) else { throw fail(tr("В образі немає застосунку", "No app in the disk image")) }
             try FileManager.default.createDirectory(at: unpacked, withIntermediateDirectories: true)
             try run("/usr/bin/ditto", [inside.path, unpacked.appendingPathComponent(inside.lastPathComponent).path])
         } else {
@@ -141,20 +141,20 @@ final class Updater: ObservableObject {
             try run("/usr/bin/ditto", ["-x", "-k", zip.path, unpacked.path])
         }
         guard let app = try FileManager.default.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
-            .first(where: { $0.pathExtension == "app" }) else { throw fail("В архіві немає застосунку") }
+            .first(where: { $0.pathExtension == "app" }) else { throw fail(tr("В архіві немає застосунку", "No app in the archive")) }
 
-        progress("Перевіряю…")
+        progress(tr("Перевіряю…", "Checking…"))
         let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
-        guard info?["CFBundleIdentifier"] as? String == config.bundleID else { throw fail("Це не той застосунок") }
+        guard info?["CFBundleIdentifier"] as? String == config.bundleID else { throw fail(tr("Це не той застосунок", "That's a different app")) }
         guard let newVersion = info?["CFBundleShortVersionString"] as? String,
-              isNewer(newVersion, than: current) else { throw fail("В архіві стара версія") }
+              isNewer(newVersion, than: current) else { throw fail(tr("В архіві стара версія", "The archive holds an older version")) }
         _ = try? run("/usr/bin/xattr", ["-cr", app.path])
 
         // Same signer as the running copy keeps macOS permissions. A release built on GitHub may be
         // signed ad-hoc; when this Mac has the certificate of the running copy, re-sign with it.
         let mine = signer(of: Bundle.main.bundleURL) ?? config.preferredIdentity
         if let mine, signer(of: app) != mine, hasIdentity(mine) {
-            progress("Підписую…")
+            progress(tr("Підписую…", "Signing…"))
             try run("/usr/bin/codesign", ["--force", "--deep", "--identifier", config.bundleID, "--sign", mine, app.path])
         }
         try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
@@ -181,7 +181,7 @@ final class Updater: ObservableObject {
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [script.path, String(ProcessInfo.processInfo.processIdentifier), newApp.path, target.path]
         try p.run()
-        phase = .installing("Перезапускаю…")
+        phase = .installing(tr("Перезапускаю…", "Restarting…"))
         beforeRelaunch?()
         NSApp.terminate(nil)
     }

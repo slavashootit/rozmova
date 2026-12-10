@@ -101,6 +101,6 @@ enum Pipeline {
         try SegmentsFile.save(pieces, to: layout)
         let turns = Transcriber.merge(pieces)
         try Transcript.write(meta: meta, layout: layout, turns: turns)
-        return Result(file: layout.transcript, note: turns.isEmpty ? "Мови в записі не знайшлося." : nil)
+        return Result(file: layout.transcript, note: turns.isEmpty ? tr("Мови в записі не знайшлося.", "No speech found in the recording.") : nil)
     }
 }

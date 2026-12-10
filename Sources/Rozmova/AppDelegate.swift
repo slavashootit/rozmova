@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var remindedMeetings: Set<String> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Prefs.settleLanguageDefault()
         try? FileManager.default.createDirectory(at: Prefs.recordingsFolder, withIntermediateDirectories: true)
         setUpStatusItem()
         DockPresence.installMainMenu()
@@ -72,6 +73,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             MainActor.assumeIsolated { self?.applyHotKey() }
         }
 
+        NotificationCenter.default.addObserver(forName: .rozmovaLanguageChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                DockPresence.installMainMenu()
+                self?.settings.relocalize()
+                self?.cabinet.relocalize()
+            }
+        }
+
         // A reminder shortly before online meetings from Calendar.
         let meetingTimer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.remindMeetings() }
@@ -82,8 +91,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updates.onFound = { [weak self] release in
             guard Prefs.announcedVersion != release.version else { return }
             Prefs.announcedVersion = release.version
-            self?.notifier.post(title: "Вийшла Rozmova \(release.version)",
-                                body: "У тебе \(Updater.current). Онови в меню Rozmova: «Оновити до \(release.version)».",
+            self?.notifier.post(title: tr("Вийшла Rozmova \(release.version)", "Rozmova \(release.version) is out"),
+                                body: tr("У тебе \(Updater.current). Онови в меню Rozmova: «Оновити до \(release.version)».",
+                                         "You have \(Updater.current). In the Rozmova menu choose “Update to \(release.version)”."),
                                 link: release.page)
         }
         if Prefs.checkUpdates { Task { await updates.check() } }
@@ -98,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // `open -a Rozmova --args --demo-prompt` shows the prompt without a real call.
         if CommandLine.arguments.contains("--demo-prompt") {
             pendingCall = CallApp(bundleID: "us.zoom", name: "Zoom", known: true)
-            prompt.show(call: pendingCall!, title: "Щотижневий синк команди")
+            prompt.show(call: pendingCall!, title: tr("Щотижневий синк команди", "Weekly team sync"))
         }
 
         Task {
@@ -173,17 +183,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let newSession: RecordingSession
         do {
             // Started during a detected call: stop when that call ends. Otherwise only by hand.
-            newSession = try RecordingSession(app: call?.name ?? "Запис", bundleID: call?.bundleID, title: title,
+            newSession = try RecordingSession(app: call?.name ?? Labels.manualApp, bundleID: call?.bundleID, title: title,
                                               screen: screen ?? Prefs.recordScreen, autoStop: call != nil)
         } catch {
             starting = false
             updateStatus()
-            showError("Не вдалося створити теку для запису", error)
+            showError(tr("Не вдалося створити теку для запису", "Couldn't create the recording folder"), error)
             return
         }
         newSession.onSystemCaptureFailure = { [weak self] error in
-            self?.notifier.post(title: "Звук співрозмовника більше не пишеться",
-                                body: "\(error.localizedDescription) Мікрофон пишеться далі.")
+            self?.notifier.post(title: tr("Звук співрозмовника більше не пишеться", "The other side's audio stopped recording"),
+                                body: tr("\(error.localizedDescription) Мікрофон пишеться далі.", "\(error.localizedDescription) The microphone is still recording."))
         }
         Task {
             do {
@@ -192,11 +202,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Log.info("Recording: \(newSession.folder.path)")
             } catch {
                 try? FileManager.default.removeItem(at: newSession.folder)
-                showError("Запис не почався", error, hint: """
+                showError(tr("Запис не почався", "Recording didn't start"), error, hint: tr("""
                     Перевір дозволи в System Settings → Privacy & Security: «Microphone» і \
                     «Screen & System Audio Recording» мають бути увімкнені для Rozmova. \
                     Після зміни дозволу перезапусти програму.
-                    """)
+                    """, """
+                    Check System Settings → Privacy & Security: “Microphone” and \
+                    “Screen & System Audio Recording” must be on for Rozmova. \
+                    Restart the app after changing a permission.
+                    """))
             }
             starting = false
             updateStatus()
@@ -213,14 +227,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Prefs.lastRecording = session.folder
             // Seconds even for an hour: no re-encoding. Done before the "saved" notice, so the
             // folder it opens already has the .m4a and the .mp4 with sound.
-            var body = "\(session.folder.lastPathComponent)\nРозшифровка прийде окремим сповіщенням."
+            var body = "\(session.folder.lastPathComponent)\n"
+                + tr("Розшифровка прийде окремим сповіщенням.", "You'll get a separate notification with the transcript.")
             do {
                 try await Mixdown.run(session.layout)
             } catch {
                 Log.info("Mixdown failed: \(error.localizedDescription)")
-                body += "\nСпільний аудіофайл не зібрався; окремі доріжки лежать у прихованій теці .raw."
+                body += "\n" + tr("Спільний аудіофайл не зібрався; окремі доріжки лежать у прихованій теці .raw.",
+                                  "Couldn't build the combined audio file; the separate tracks are in the hidden .raw folder.")
             }
-            notifier.post(title: "Запис збережено", body: body, file: session.folder)
+            notifier.post(title: tr("Запис збережено", "Recording saved"), body: body, file: session.folder)
             enqueue(session.layout)
         }
     }
@@ -244,18 +260,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do {
                 let result = try await Pipeline.process(layout)
                 let body = [layout.name, result.note].compactMap { $0 }.joined(separator: "\n")
-                notifier.post(title: "Розшифровка готова", body: body, file: result.file)
+                notifier.post(title: tr("Розшифровка готова", "Transcript ready"), body: body, file: result.file)
                 if result.note == nil, Prefs.autoAnalysis, Claude.apiKey() != nil {
                     cabinet.refresh()
                     if await Analyst.shared.run(layout) != nil {
-                        notifier.post(title: "Звіт про дзвінок готовий", body: layout.name, file: result.file)
+                        notifier.post(title: tr("Звіт про дзвінок готовий", "Call report ready"), body: layout.name, file: result.file)
                     } else {
-                        notifier.post(title: "Звіт про дзвінок не вдався",
+                        notifier.post(title: tr("Звіт про дзвінок не вдався", "Call report failed"),
                                       body: Analyst.shared.errors[layout.name] ?? layout.name, file: result.file)
                     }
                 }
             } catch {
-                notifier.post(title: "Обробка не вдалася",
+                notifier.post(title: tr("Обробка не вдалася", "Processing failed"),
                               body: "\(layout.name): \(error.localizedDescription)", file: layout.mediaFolder)
             }
             cabinet.refresh()
@@ -288,8 +304,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for event in calendar.onlineStarting(within: 70) where !remindedMeetings.contains(event.id) {
             remindedMeetings.insert(event.id)
             let time = DateFormatter.localizedString(from: event.start, dateStyle: .none, timeStyle: .short)
-            notifier.post(title: "Скоро: \(event.title)",
-                          body: "Онлайн-зустріч о \(time). Клік — приєднатися; запис Rozmova запропонує, щойно почнеться дзвінок.",
+            notifier.post(title: tr("Скоро: \(event.title)", "Soon: \(Labels.eventTitle(event.title))"),
+                          body: tr("Онлайн-зустріч о \(time). Клік — приєднатися; запис Rozmova запропонує, щойно почнеться дзвінок.",
+                                     "Online meeting at \(time). Click to join; Rozmova will offer to record once the call starts."),
                           link: event.onlineLink)
         }
     }
@@ -346,12 +363,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func statusLine() -> String {
         if let session {
-            return "Запис · \(session.meta.app) · \(Timecode.short(session.elapsed))"
+            let app = session.meta.app
+            // A manual recording has no app; in English "Recording · Recording" would repeat itself.
+            let name = L10n.isEnglish && app == Labels.manualApp ? "" : "\(app) · "
+            return tr("Запис", "Recording") + " · \(name)\(Timecode.short(session.elapsed))"
         }
-        if starting { return "Починаю запис…" }
-        if processingCount > 0 { return "Обробляю записів: \(processingCount)" }
-        if let call = detector.current { return "Дзвінок: \(call.name)" }
-        return "Чекаю на дзвінок"
+        if starting { return tr("Починаю запис…", "Starting to record…") }
+        if processingCount > 0 { return tr("Обробляю записів: \(processingCount)", "Processing recordings: \(processingCount)") }
+        if let call = detector.current { return tr("Дзвінок: \(call.name)", "Call: \(call.name)") }
+        return tr("Чекаю на дзвінок", "Waiting for a call")
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -361,21 +381,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let title: String
             switch updates.phase {
             case .installing(let text): title = text
-            case .failed(let text): title = "⬆︎ Оновити до \(release.version) (минулого разу: \(text))"
-            default: title = "⬆︎ Є оновлення — оновити до \(release.version)"
+            case .failed(let text): title = tr("⬆︎ Оновити до \(release.version) (минулого разу: \(text))", "⬆︎ Update to \(release.version) (last time: \(text))")
+            default: title = tr("⬆︎ Є оновлення — оновити до \(release.version)", "⬆︎ Update available: \(release.version)")
             }
             add(to: menu, title, #selector(openUpdate))
         }
         if Prefs.engine == .groq, Groq.apiKey() == nil {
-            add(to: menu, "⚠︎ Немає ключа Groq — відкрити налаштування", #selector(openSettings))
+            add(to: menu, tr("⚠︎ Немає ключа Groq — відкрити налаштування", "⚠︎ No Groq key. Open Settings"), #selector(openSettings))
         }
         // The shortcut is shown next to what it does; it works system-wide through HotKey.
         let record: NSMenuItem
         if session != nil {
-            record = add(to: menu, "Зупинити запис", #selector(stopClicked))
+            record = add(to: menu, tr("Зупинити запис", "Stop Recording"), #selector(stopClicked))
         } else {
-            let audio = add(to: menu, "Записати звук", #selector(startAudioClicked))
-            let screen = add(to: menu, "Записати звук і екран", #selector(startScreenClicked))
+            let audio = add(to: menu, tr("Записати звук", "Record Audio"), #selector(startAudioClicked))
+            let screen = add(to: menu, tr("Записати звук і екран", "Record Audio and Screen"), #selector(startScreenClicked))
             record = Prefs.recordScreen ? screen : audio
         }
         if Prefs.hotKey {
@@ -383,22 +403,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             record.keyEquivalentModifierMask = [.control, .option]
         }
         if let call = detector.current, session == nil {
-            add(to: menu, "\(call.name) — не дзвінок, ігнорувати", #selector(ignoreClicked))
+            add(to: menu, tr("\(call.name) — не дзвінок, ігнорувати", "Ignore \(call.name): not a call"), #selector(ignoreClicked))
         }
 
         menu.addItem(.separator())
         if let last = Prefs.lastRecording, FileManager.default.fileExists(atPath: last.path) {
-            add(to: menu, "Останній запис: \(last.lastPathComponent)", #selector(openLastRecording))
+            add(to: menu, tr("Останній запис: \(last.lastPathComponent)", "Last Recording: \(last.lastPathComponent)"), #selector(openLastRecording))
         }
-        let dashboard = add(to: menu, "Мої дзвінки", #selector(openCabinet))
+        let dashboard = add(to: menu, tr("Мої дзвінки", "My Calls"), #selector(openCabinet))
         dashboard.keyEquivalent = "d"
-        add(to: menu, "Усі записи у Finder", #selector(openRecordings))
-        add(to: menu, "Обробити запис заново…", #selector(reprocess))
+        add(to: menu, tr("Усі записи у Finder", "All Recordings in Finder"), #selector(openRecordings))
+        add(to: menu, tr("Обробити запис заново…", "Reprocess a Recording…"), #selector(reprocess))
 
         menu.addItem(.separator())
-        let settingsItem = add(to: menu, "Налаштування…", #selector(openSettings))
+        let settingsItem = add(to: menu, tr("Налаштування…", "Settings…"), #selector(openSettings))
         settingsItem.keyEquivalent = ","
-        let quit = NSMenuItem(title: "Вийти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: tr("Вийти", "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         menu.addItem(quit)
     }
@@ -451,8 +471,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openUpdate() {
         // A recording or its processing would be cut by the relaunch: wait until they are done.
         if session != nil || starting || processingCount > 0 {
-            notifier.post(title: "Оновлення трохи почекає",
-                          body: "Rozmova зараз пише або обробляє запис. Онови, коли закінчить.")
+            notifier.post(title: tr("Оновлення трохи почекає", "The update will wait"),
+                          body: tr("Rozmova зараз пише або обробляє запис. Онови, коли закінчить.",
+                                    "Rozmova is recording or processing. Update when it's done."))
             return
         }
         updates.install()
@@ -468,7 +489,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func reprocess() {
         let panel = NSOpenPanel()
-        panel.message = "Обери теку запису"
+        panel.message = tr("Обери теку запису", "Choose a recording folder")
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.directoryURL = Prefs.recordingsFolder
@@ -476,8 +497,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         let layout = Layout(mediaFolder: folder)
         guard layout.hasTracks else {
-            showError("Не можу обробити цей запис", CocoaError(.fileNoSuchFile),
-                      hint: "Обери теку конкретного дзвінка, наприклад «Call_2026-10-11_21-15». Якщо тека правильна, її технічні файли вже очищені, і розшифрувати заново не вийде.")
+            showError(tr("Не можу обробити цей запис", "Can't process this recording"), CocoaError(.fileNoSuchFile),
+                      hint: tr("Обери теку конкретного дзвінка, наприклад «Call_2026-10-11_21-15». Якщо тека правильна, її технічні файли вже очищені, і розшифрувати заново не вийде.",
+                               "Choose the folder of one call, such as “Call_2026-10-11_21-15”. If the folder is right, its technical files are already cleaned up and it can't be transcribed again."))
             return
         }
         enqueue(layout)

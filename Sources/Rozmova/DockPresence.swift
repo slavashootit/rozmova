@@ -49,30 +49,30 @@ enum DockPresence {
         let main = NSMenu()
 
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Сховати Rozmova", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        let others = appMenu.addItem(withTitle: "Сховати інші", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: tr("Сховати Rozmova", "Hide Rozmova"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let others = appMenu.addItem(withTitle: tr("Сховати інші", "Hide Others"), action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         others.keyEquivalentModifierMask = [.command, .option]
-        appMenu.addItem(withTitle: "Показати всі", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: tr("Показати всі", "Show All"), action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Вийти з Rozmova", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: tr("Вийти з Rozmova", "Quit Rozmova"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         add(appMenu, title: "Rozmova", to: main)
 
-        let edit = NSMenu(title: "Редагування")
-        edit.addItem(withTitle: "Скасувати", action: Selector(("undo:")), keyEquivalent: "z")
-        let redo = edit.addItem(withTitle: "Повторити", action: Selector(("redo:")), keyEquivalent: "z")
+        let edit = NSMenu(title: tr("Редагування", "Edit"))
+        edit.addItem(withTitle: tr("Скасувати", "Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: tr("Повторити", "Redo"), action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Вирізати", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Копіювати", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Вставити", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Виділити все", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        add(edit, title: "Редагування", to: main)
+        edit.addItem(withTitle: tr("Вирізати", "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: tr("Копіювати", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: tr("Вставити", "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: tr("Виділити все", "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        add(edit, title: tr("Редагування", "Edit"), to: main)
 
-        let window = NSMenu(title: "Вікно")
-        window.addItem(withTitle: "Закрити", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        window.addItem(withTitle: "Згорнути", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        window.addItem(withTitle: "Масштабувати", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
-        add(window, title: "Вікно", to: main)
+        let window = NSMenu(title: tr("Вікно", "Window"))
+        window.addItem(withTitle: tr("Закрити", "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        window.addItem(withTitle: tr("Згорнути", "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(withTitle: tr("Масштабувати", "Zoom"), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        add(window, title: tr("Вікно", "Window"), to: main)
         NSApp.windowsMenu = window
 
         NSApp.mainMenu = main

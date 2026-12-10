@@ -78,7 +78,8 @@ struct SessionMeta: Codable {
 
     /// The calendar event names a call better than a window title like "Zoom Meeting".
     var displayTitle: String {
-        event?.title ?? title ?? "Дзвінок у \(app)"
+        event.map { Labels.eventTitle($0.title) } ?? title
+            ?? (L10n.isEnglish && app == Labels.manualApp ? "Recording" : tr("Дзвінок у \(app)", "Call in \(app)"))
     }
 
     static func load(from layout: Layout) throws -> SessionMeta {

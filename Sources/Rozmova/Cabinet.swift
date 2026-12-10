@@ -23,7 +23,7 @@ final class CabinetWindowController {
                 backing: .buffered,
                 defer: false
             )
-            window.title = "Мої дзвінки"
+            window.title = tr("Мої дзвінки", "My Calls")
             window.isReleasedWhenClosed = false
             window.setFrameAutosaveName("Cabinet")
             window.contentView = NSHostingView(rootView: CabinetView(library: library, player: player))
@@ -31,6 +31,16 @@ final class CabinetWindowController {
             self.window = window
         }
         if let window { DockPresence.show(window) }
+    }
+
+    /// After the interface language changed: new title and views, same place.
+    func relocalize() {
+        library.reload()
+        guard let window else { return }
+        let frame = window.frame
+        window.title = tr("Мої дзвінки", "My Calls")
+        window.contentView = NSHostingView(rootView: CabinetView(library: library, player: player))
+        window.setFrame(frame, display: true)
     }
 
     /// After a new transcript: refresh if the window is open.
@@ -109,6 +119,7 @@ struct CabinetView: View {
         }
         .frame(minWidth: 960, minHeight: 600)
         .tint(Theme.accent)
+        .environment(\.locale, L10n.locale)
     }
 }
 
@@ -122,15 +133,15 @@ private struct CallList: View {
             if library.processing > 0 {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Розшифровую запис…").font(.callout).foregroundStyle(.secondary)
+                    Text(tr("Розшифровую запис…", "Transcribing…")).font(.callout).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 2)
             }
-            Label("Огляд", systemImage: "chart.bar.xaxis")
+            Label(tr("Огляд", "Overview"), systemImage: "chart.bar.xaxis")
                 .tag(CallLibrary.overviewID)
-            Label("Календар", systemImage: "calendar")
+            Label(tr("Календар", "Calendar"), systemImage: "calendar")
                 .tag(CallLibrary.calendarID)
-            Label("Люди", systemImage: "person.2")
+            Label(tr("Люди", "People"), systemImage: "person.2")
                 .tag(CallLibrary.peopleID)
             ForEach(library.weeks) { week in
                 Section(week.id) {
@@ -146,7 +157,7 @@ private struct CallList: View {
                             CallRow(call: call, snippet: nil)
                         }
                     } label: {
-                        Text("Короткі записи · \(library.shortCalls.count)")
+                        Text(tr("Короткі записи · \(library.shortCalls.count)", "Short recordings · \(library.shortCalls.count)"))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -154,7 +165,7 @@ private struct CallList: View {
             }
         }
         .listStyle(.sidebar)
-        .searchable(text: $library.query, placement: .sidebar, prompt: "Пошук у розмовах")
+        .searchable(text: $library.query, placement: .sidebar, prompt: tr("Пошук у розмовах", "Search conversations"))
     }
 }
 
@@ -225,7 +236,7 @@ private struct OverviewView: View {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Огляд").font(.largeTitle.bold())
+                        Text(tr("Огляд", "Overview")).font(.largeTitle.bold())
                         if let note = library.historyNote {
                             Text(note).font(.callout).foregroundStyle(.secondary)
                         }
@@ -243,22 +254,22 @@ private struct OverviewView: View {
                 .modifier(appear(0))
 
                 if overview.calls == 0 {
-                    ContentUnavailableView("За цей період дзвінків немає", systemImage: "phone",
-                                           description: Text("Обери довший період або запиши дзвінок."))
+                    ContentUnavailableView(tr("За цей період дзвінків немає", "No calls in this period"), systemImage: "phone",
+                                           description: Text(tr("Обери довший період або запиши дзвінок.", "Pick a longer period or record a call.")))
                         .frame(maxWidth: .infinity, minHeight: 300)
                 } else {
                     hero(overview).modifier(appear(1))
                     stats(overview).modifier(appear(2))
                     people(overview).modifier(appear(3))
                     HStack(alignment: .top, spacing: 16) {
-                        Card("Програми", subtitle: "години") { apps(overview) }
-                        Card("Дні тижня", subtitle: "кількість дзвінків") { weekdays(overview) }
+                        Card(tr("Програми", "Apps"), subtitle: tr("години", "hours")) { apps(overview) }
+                        Card(tr("Дні тижня", "Weekdays"), subtitle: tr("кількість дзвінків", "number of calls")) { weekdays(overview) }
                     }
                     .modifier(appear(4))
                     if overview.trend.count > 1 {
                         HStack(alignment: .top, spacing: 16) {
-                            Card("Твій темп", subtitle: "слів за хвилину, по дзвінках") { pace(overview) }
-                            Card("Твоя частка розмови", subtitle: "%, по дзвінках") { share(overview) }
+                            Card(tr("Твій темп", "Your pace"), subtitle: tr("слів за хвилину, по дзвінках", "words per minute, by call")) { pace(overview) }
+                            Card(tr("Твоя частка розмови", "Your talk share"), subtitle: tr("%, по дзвінках", "%, by call")) { share(overview) }
                         }
                         .modifier(appear(5))
                     }
@@ -273,17 +284,18 @@ private struct OverviewView: View {
 
     /// One big number, and the activity that makes it.
     private func hero(_ overview: Overview) -> some View {
-        let hours = String(format: "%.1f", overview.hours).replacingOccurrences(of: ".", with: ",")
-        let note = "\(Format.calls(overview.calls)) · в середньому \(Int(overview.averageMinutes.rounded())) хв"
+        let hours = String(format: "%.1f", overview.hours).replacingOccurrences(of: ".", with: tr(",", "."))
+        let average = Int(overview.averageMinutes.rounded())
+        let note = "\(Format.calls(overview.calls)) · " + tr("в середньому \(average) хв", "\(average) min on average")
         return HStack(alignment: .center, spacing: 28) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("У розмовах").font(.callout).foregroundStyle(.secondary)
+                Text(tr("У розмовах", "In conversations")).font(.callout).foregroundStyle(.secondary)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(hours)
                         .font(.system(size: 60, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
-                    Text("год").font(.title3).foregroundStyle(.secondary)
+                    Text(tr("год", "h")).font(.title3).foregroundStyle(.secondary)
                 }
                 .animation(reduce ? nil : .snappy, value: hours)
                 Text(note)
@@ -301,8 +313,8 @@ private struct OverviewView: View {
 
     private func activity(_ overview: Overview) -> some View {
         Chart(overview.buckets) { bucket in
-            BarMark(x: .value("Період", bucket.id, unit: overview.bucketUnit),
-                    y: .value("Години", bucket.hours * grow))
+            BarMark(x: .value(tr("Період", "Period"), bucket.id, unit: overview.bucketUnit),
+                    y: .value(tr("Години", "Hours"), bucket.hours * grow))
                 .foregroundStyle(Theme.accent.gradient)
                 .cornerRadius(4)
         }
@@ -316,23 +328,25 @@ private struct OverviewView: View {
     private func stats(_ overview: Overview) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24, alignment: .topLeading), count: 4),
                   alignment: .leading, spacing: 18) {
-            Stat(title: "Твоя частка розмови",
+            Stat(title: tr("Твоя частка розмови", "Your talk share"),
                  value: overview.myShare.map { "\(Int(($0 * 100).rounded()))%" } ?? "—",
-                 note: "від усього сказаного", animated: !reduce)
-            Stat(title: "Твій темп",
-                 value: overview.myPace.map { "\($0) сл/хв" } ?? "—",
-                 note: "комфортно \(Int(CallStats.paceRange.lowerBound))–\(Int(CallStats.paceRange.upperBound))", animated: !reduce)
-            Stat(title: "Твоїх запитань", value: "\(overview.questionsAsked)", note: "", animated: !reduce)
-            Stat(title: "Ти перебив", value: "\(overview.interruptions)", note: "разів", animated: !reduce)
+                 note: tr("від усього сказаного", "of everything said"), animated: !reduce)
+            Stat(title: tr("Твій темп", "Your pace"),
+                 value: overview.myPace.map { tr("\($0) сл/хв", "\($0) wpm") } ?? "—",
+                 note: tr("комфортно", "comfortable") + " \(Int(CallStats.paceRange.lowerBound))–\(Int(CallStats.paceRange.upperBound))", animated: !reduce)
+            Stat(title: tr("Твоїх запитань", "Your questions"), value: "\(overview.questionsAsked)", note: "", animated: !reduce)
+            Stat(title: tr("Ти перебив", "You interrupted"), value: "\(overview.interruptions)",
+                 note: tr("разів", overview.interruptions == 1 ? "time" : "times"), animated: !reduce)
         }
         .padding(.horizontal, 4)
     }
 
     @ViewBuilder
     private func people(_ overview: Overview) -> some View {
-        Card("Люди", subtitle: "з ким найчастіше говориш") {
+        Card(tr("Люди", "People"), subtitle: tr("з ким найчастіше говориш", "who you talk to most")) {
             if overview.people.isEmpty {
-                Text("Тут з'являться люди, щойно ти впишеш їхні імена в дзвінку на вкладці «Учасники».")
+                Text(tr("Тут з'являться люди, щойно ти впишеш їхні імена в дзвінку на вкладці «Учасники».",
+                        "People show up here once you name them on a call's “Participants” tab."))
                     .foregroundStyle(.secondary)
             } else {
                 let top = max(overview.people.map(\.minutes).max() ?? 1, 1)
@@ -349,14 +363,14 @@ private struct OverviewView: View {
                                     .animation(motion, value: motionKey)
                             }
                             .frame(height: 10)
-                            Text("\(person.calls) дзв. · \(Format.minutes(person.minutes * 60))")
+                            Text(tr("\(person.calls) дзв.", plural(person.calls, "call")) + " · \(Format.minutes(person.minutes * 60))")
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
                                 .frame(width: 150, alignment: .trailing)
                         }
                         .contentShape(Rectangle())
                         .onTapGesture { library.selection = CallLibrary.peopleID }
-                        .help("Відкрити «Люди»")
+                        .help(tr("Відкрити «Люди»", "Open “People”"))
                     }
                 }
             }
@@ -365,7 +379,7 @@ private struct OverviewView: View {
 
     private func apps(_ overview: Overview) -> some View {
         Chart(overview.apps) { app in
-            BarMark(x: .value("Години", app.hours * grow), y: .value("Програма", app.id))
+            BarMark(x: .value(tr("Години", "Hours"), app.hours * grow), y: .value(tr("Програма", "App"), Labels.app(app.id)))
                 .foregroundStyle(AppStyle.color(app.id).gradient)
                 .cornerRadius(4)
                 .annotation(position: .trailing) {
@@ -379,7 +393,7 @@ private struct OverviewView: View {
 
     private func weekdays(_ overview: Overview) -> some View {
         Chart(overview.weekdays) { day in
-            BarMark(x: .value("День", day.label), y: .value("Дзвінків", Double(day.calls) * grow))
+            BarMark(x: .value(tr("День", "Day"), day.label), y: .value(tr("Дзвінків", "Calls"), Double(day.calls) * grow))
                 .foregroundStyle(Theme.accent.opacity(0.75).gradient)
                 .cornerRadius(4)
         }
@@ -392,14 +406,14 @@ private struct OverviewView: View {
     private func pace(_ overview: Overview) -> some View {
         Chart {
             ForEach(overview.trend.filter { $0.pace != nil }) { point in
-                LineMark(x: .value("Дата", point.id), y: .value("Слів/хв", point.pace ?? 0))
+                LineMark(x: .value(tr("Дата", "Date"), point.id), y: .value(tr("Слів/хв", "Words/min"), point.pace ?? 0))
                     .interpolationMethod(.monotone)
-                PointMark(x: .value("Дата", point.id), y: .value("Слів/хв", point.pace ?? 0))
+                PointMark(x: .value(tr("Дата", "Date"), point.id), y: .value(tr("Слів/хв", "Words/min"), point.pace ?? 0))
             }
-            RuleMark(y: .value("Нижня межа", CallStats.paceRange.lowerBound))
+            RuleMark(y: .value(tr("Нижня межа", "Lower limit"), CallStats.paceRange.lowerBound))
                 .foregroundStyle(.secondary)
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            RuleMark(y: .value("Верхня межа", CallStats.paceRange.upperBound))
+            RuleMark(y: .value(tr("Верхня межа", "Upper limit"), CallStats.paceRange.upperBound))
                 .foregroundStyle(.secondary)
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
         }
@@ -410,11 +424,11 @@ private struct OverviewView: View {
     private func share(_ overview: Overview) -> some View {
         Chart {
             ForEach(overview.trend.filter { $0.share != nil }) { point in
-                LineMark(x: .value("Дата", point.id), y: .value("%", (point.share ?? 0) * 100))
+                LineMark(x: .value(tr("Дата", "Date"), point.id), y: .value("%", (point.share ?? 0) * 100))
                     .interpolationMethod(.monotone)
-                PointMark(x: .value("Дата", point.id), y: .value("%", (point.share ?? 0) * 100))
+                PointMark(x: .value(tr("Дата", "Date"), point.id), y: .value("%", (point.share ?? 0) * 100))
             }
-            RuleMark(y: .value("Порівну", 50))
+            RuleMark(y: .value(tr("Порівну", "Even"), 50))
                 .foregroundStyle(.secondary)
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
         }
@@ -471,17 +485,19 @@ private struct CallDetail: View {
                     .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
             } else {
                 Label(call.meta.mediaDeleted == true
-                        ? "Запис видалено. Розшифровка, статистика й учасники збережені."
-                        : "Запису немає на місці (переміщено або видалено). Розшифровка, статистика й учасники збережені.",
+                        ? tr("Запис видалено. Розшифровка, статистика й учасники збережені.",
+                             "Recording deleted. Transcript, statistics and participants are kept.")
+                        : tr("Запису немає на місці (переміщено або видалено). Розшифровка, статистика й учасники збережені.",
+                             "Recording is missing (moved or deleted). Transcript, statistics and participants are kept."),
                       systemImage: "checkmark.circle")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
             Picker("", selection: $player.tab) {
-                Text("Розшифровка").tag(CabinetTab.transcript)
-                Text("Аналіз").tag(CabinetTab.analysis)
-                Text("Статистика").tag(CabinetTab.stats)
-                Text("Учасники").tag(CabinetTab.people)
+                Text(tr("Розшифровка", "Transcript")).tag(CabinetTab.transcript)
+                Text(tr("Аналіз", "Report")).tag(CabinetTab.analysis)
+                Text(tr("Статистика", "Statistics")).tag(CabinetTab.stats)
+                Text(tr("Учасники", "Participants")).tag(CabinetTab.people)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -498,23 +514,23 @@ private struct CallDetail: View {
         .task(id: call.id) {
             player.load(media?.url)
         }
-        .confirmationDialog("Видалити запис цього дзвінка?", isPresented: $library.askDeleteMedia) {
-            Button("Видалити запис", role: .destructive) {
+        .confirmationDialog(tr("Видалити запис цього дзвінка?", "Delete this call's recording?"), isPresented: $library.askDeleteMedia) {
+            Button(tr("Видалити запис", "Delete Recording"), role: .destructive) {
                 player.load(nil)
                 library.deleteMedia(of: call.id)
             }
-            Button("Скасувати", role: .cancel) {}
+            Button(tr("Скасувати", "Cancel"), role: .cancel) {}
         } message: {
-            Text("Відео й аудіо потраплять у Смітник. Розшифровка, статистика й учасники залишаться.")
+            Text(tr("Відео й аудіо потраплять у Смітник. Розшифровка, статистика й учасники залишаться.", "Video and audio go to the Trash. The transcript, statistics and participants stay."))
         }
-        .confirmationDialog("Видалити дзвінок повністю?", isPresented: $library.askDeleteCall) {
-            Button("Видалити все", role: .destructive) {
+        .confirmationDialog(tr("Видалити дзвінок повністю?", "Delete the whole call?"), isPresented: $library.askDeleteCall) {
+            Button(tr("Видалити все", "Delete Everything"), role: .destructive) {
                 player.load(nil)
                 library.deleteCall(call.id)
             }
-            Button("Скасувати", role: .cancel) {}
+            Button(tr("Скасувати", "Cancel"), role: .cancel) {}
         } message: {
-            Text("У Смітник потраплять і запис, і розшифровка зі статистикою: дзвінок зникне з «Огляду».")
+            Text(tr("У Смітник потраплять і запис, і розшифровка зі статистикою: дзвінок зникне з «Огляду».", "The recording, transcript and statistics go to the Trash; the call disappears from “Overview”."))
         }
     }
 
@@ -543,39 +559,39 @@ private struct CallDetail: View {
                     }
                     if let calendar = call.meta.event?.calendar {
                         Chip(icon: "calendar.badge.checkmark", text: calendar)
-                            .help("Назва дзвінка — з події в Календарі macOS")
+                            .help(tr("Назва дзвінка — з події в Календарі macOS", "Call name taken from a macOS Calendar event"))
                     }
                 }
             }
             Spacer()
             Menu {
                 if media != nil {
-                    Button("Відео й аудіо у Finder") { NSWorkspace.shared.open(call.layout.mediaFolder) }
+                    Button(tr("Відео й аудіо у Finder", "Video and Audio in Finder")) { NSWorkspace.shared.open(call.layout.mediaFolder) }
                 }
-                Button("Відкрити .txt") { NSWorkspace.shared.open(call.layout.transcript) }
+                Button(tr("Відкрити .txt", "Open .txt")) { NSWorkspace.shared.open(call.layout.transcript) }
                 if !call.pieces.isEmpty {
-                    Button("Скопіювати розшифровку") {
+                    Button(tr("Скопіювати розшифровку", "Copy Transcript")) {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(call.clipboardText, forType: .string)
                     }
                 }
                 if !call.pieces.isEmpty, Claude.apiKey() != nil {
-                    Button(Analyst.load(call.layout) == nil ? "Зробити звіт про дзвінок" : "Зробити звіт заново") {
+                    Button(Analyst.load(call.layout) == nil ? tr("Зробити звіт про дзвінок", "Create Call Report") : tr("Зробити звіт заново", "Redo Report")) {
                         player.tab = .analysis
                         Task { await Analyst.shared.run(call.layout) }
                     }
                 }
                 if call.layout.hasTracks {
                     Divider()
-                    Button("Розшифрувати заново") { library.onReprocess(call.layout) }
+                    Button(tr("Розшифрувати заново", "Transcribe Again")) { library.onReprocess(call.layout) }
                 }
                 Divider()
                 if media != nil || call.layout.hasTracks {
-                    Button("Видалити запис (відео й аудіо)…") { library.askDeleteMedia = true }
+                    Button(tr("Видалити запис (відео й аудіо)…", "Delete Recording (Video and Audio)…")) { library.askDeleteMedia = true }
                 }
-                Button("Видалити дзвінок повністю…", role: .destructive) { library.askDeleteCall = true }
+                Button(tr("Видалити дзвінок повністю…", "Delete Whole Call…"), role: .destructive) { library.askDeleteCall = true }
             } label: {
-                Label("Дії", systemImage: "ellipsis.circle")
+                Label(tr("Дії", "Actions"), systemImage: "ellipsis.circle")
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -637,7 +653,7 @@ private struct TranscriptView: View {
         if call.pieces.isEmpty {
             // Calls transcribed before segments were kept: show the plain text.
             ScrollView {
-                Text((try? String(contentsOf: call.layout.transcript, encoding: .utf8)) ?? "Розшифровки ще немає.")
+                Text((try? String(contentsOf: call.layout.transcript, encoding: .utf8)) ?? tr("Розшифровки ще немає.", "No transcript yet."))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -667,7 +683,7 @@ private struct TranscriptView: View {
                                         }
                                         .buttonStyle(.plain)
                                         .foregroundStyle(.secondary)
-                                        .help("Слухати з цього місця")
+                                        .help(tr("Слухати з цього місця", "Play from here"))
                                     }
                                     Text(Self.highlight(turn.text, needle))
                                         .textSelection(.enabled)
@@ -711,16 +727,17 @@ private struct StatsView: View {
         if let stats = call.stats {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Card("Хто скільки говорив", subtitle: nil) { shares(stats) }
+                    Card(tr("Хто скільки говорив", "Who talked how much"), subtitle: nil) { shares(stats) }
                     tiles(stats)
                     if stats.pace.count > 1 {
-                        Card("Твій темп по хвилинах", subtitle: "слів за хвилину") { pace(stats) }
+                        Card(tr("Твій темп по хвилинах", "Your pace by minute"), subtitle: tr("слів за хвилину", "words per minute")) { pace(stats) }
                     }
                 }
                 .padding(.vertical, 4)
             }
         } else {
-            Text("Статистика є лише для дзвінків, розшифрованих новою версією. Меню «Дії» → «Розшифрувати заново», поки технічні файли ще не очищені.")
+            Text(tr("Статистика є лише для дзвінків, розшифрованих новою версією. Меню «Дії» → «Розшифрувати заново», поки технічні файли ще не очищені.",
+                    "Statistics exist only for calls transcribed by the new version. Use “Actions” → “Transcribe Again” while the technical files are still there."))
                 .foregroundStyle(.secondary)
         }
     }
@@ -753,21 +770,21 @@ private struct StatsView: View {
 
     private func tiles(_ stats: CallStats) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 12)], spacing: 12) {
-            Tile(icon: "speedometer", tint: .orange, title: "Твій темп",
-                 value: stats.myPace.map { "\($0) сл/хв" } ?? "—",
-                 note: "комфортно \(Int(CallStats.paceRange.lowerBound))–\(Int(CallStats.paceRange.upperBound))")
-            Tile(icon: "questionmark.bubble.fill", tint: .green, title: "Запитання",
-                 value: "\(stats.questionsMine) / \(stats.questionsTheirs)", note: "ти поставив / тобі")
-            Tile(icon: "bolt.horizontal.fill", tint: .pink, title: "Перебивання",
-                 value: "\(stats.interruptedByMe) / \(stats.interruptedMe)", note: "ти перебив / тебе")
-            Tile(icon: "hourglass", tint: .indigo, title: "Пауза перед відповіддю",
-                 value: stats.responsePause.map { String(format: "%.1f с", $0) } ?? "—", note: "в середньому")
-            Tile(icon: "text.bubble.fill", tint: .blue, title: "Найдовший монолог",
+            Tile(icon: "speedometer", tint: .orange, title: tr("Твій темп", "Your pace"),
+                 value: stats.myPace.map { tr("\($0) сл/хв", "\($0) wpm") } ?? "—",
+                 note: tr("комфортно", "comfortable") + " \(Int(CallStats.paceRange.lowerBound))–\(Int(CallStats.paceRange.upperBound))")
+            Tile(icon: "questionmark.bubble.fill", tint: .green, title: tr("Запитання", "Questions"),
+                 value: "\(stats.questionsMine) / \(stats.questionsTheirs)", note: tr("ти поставив / тобі", "you asked / asked you"))
+            Tile(icon: "bolt.horizontal.fill", tint: .pink, title: tr("Перебивання", "Interruptions"),
+                 value: "\(stats.interruptedByMe) / \(stats.interruptedMe)", note: tr("ти перебив / тебе", "by you / of you"))
+            Tile(icon: "hourglass", tint: .indigo, title: tr("Пауза перед відповіддю", "Pause before reply"),
+                 value: stats.responsePause.map { String(format: tr("%.1f с", "%.1f s"), $0) } ?? "—", note: tr("в середньому", "on average"))
+            Tile(icon: "text.bubble.fill", tint: .blue, title: tr("Найдовший монолог", "Longest monologue"),
                  value: stats.longest.map { Format.minutes($0.seconds) } ?? "—",
-                 note: stats.longest.map { "\(call.name(of: $0.speaker)), з \(Timecode.string($0.start))" } ?? "")
-            Tile(icon: "exclamationmark.bubble.fill", tint: .red, title: "Слова-паразити",
+                 note: stats.longest.map { "\(call.name(of: $0.speaker)), " + tr("з", "from") + " \(Timecode.string($0.start))" } ?? "")
+            Tile(icon: "exclamationmark.bubble.fill", tint: .red, title: tr("Слова-паразити", "Filler words"),
                  value: "\(stats.fillers.reduce(0) { $0 + $1.count })",
-                 note: stats.fillers.prefix(3).map { "«\($0.word)» \($0.count)" }.joined(separator: ", "))
+                 note: stats.fillers.prefix(3).map { tr("«\($0.word)»", "“\($0.word)”") + " \($0.count)" }.joined(separator: ", "))
         }
     }
 
@@ -775,25 +792,25 @@ private struct StatsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Chart {
                 ForEach(stats.pace) { point in
-                    LineMark(x: .value("Хвилина", point.minute), y: .value("Слів за хвилину", point.wpm))
+                    LineMark(x: .value(tr("Хвилина", "Minute"), point.minute), y: .value(tr("Слів за хвилину", "Words per minute"), point.wpm))
                         .interpolationMethod(.monotone)
                         .foregroundStyle(Color.orange)
-                    PointMark(x: .value("Хвилина", point.minute), y: .value("Слів за хвилину", point.wpm))
+                    PointMark(x: .value(tr("Хвилина", "Minute"), point.minute), y: .value(tr("Слів за хвилину", "Words per minute"), point.wpm))
                         .foregroundStyle(CallStats.paceRange.contains(point.wpm) ? Color.orange : Color.red)
                 }
-                RuleMark(y: .value("Нижня межа", CallStats.paceRange.lowerBound))
+                RuleMark(y: .value(tr("Нижня межа", "Lower limit"), CallStats.paceRange.lowerBound))
                     .foregroundStyle(.secondary)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                RuleMark(y: .value("Верхня межа", CallStats.paceRange.upperBound))
+                RuleMark(y: .value(tr("Верхня межа", "Upper limit"), CallStats.paceRange.upperBound))
                     .foregroundStyle(.secondary)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
             }
-            .chartXAxisLabel("хвилина дзвінка")
+            .chartXAxisLabel(tr("хвилина дзвінка", "minute of the call"))
             .frame(height: 200)
             let outside = stats.pace.filter { !CallStats.paceRange.contains($0.wpm) }
             if !outside.isEmpty {
-                Text("Поза комфортним темпом: " + outside.prefix(12)
-                    .map { "\($0.minute) хв — \(Int($0.wpm))" }.joined(separator: ", "))
+                Text(tr("Поза комфортним темпом: ", "Outside the comfortable pace: ") + outside.prefix(12)
+                    .map { tr("\($0.minute) хв — \(Int($0.wpm))", "min \($0.minute): \(Int($0.wpm))") }.joined(separator: ", "))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -825,14 +842,14 @@ private struct PeopleView: View {
                 ForEach(call.speakers, id: \.self) { speaker in
                     HStack(spacing: 10) {
                         Avatar(name: call.name(of: speaker), color: Palette.color(for: speaker, in: call.speakers), size: 26)
-                        TextField(speaker, text: Binding(
+                        TextField(Labels.speaker(speaker), text: Binding(
                             get: { call.meta.speakerNames?[speaker] ?? "" },
                             set: { library.rename(speaker, to: $0, in: call.id) }
-                        ), prompt: Text("Ім'я"))
+                        ), prompt: Text(tr("Ім'я", "Name")))
                         if player.url != nil, let start = longest(of: speaker) {
                             Button { player.sample(from: start) } label: { Image(systemName: "play.circle") }
                                 .buttonStyle(.borderless)
-                                .help("Послухати кілька секунд цього голосу")
+                                .help(tr("Послухати кілька секунд цього голосу", "Play a few seconds of this voice"))
                         }
                         if speaker != Transcriber.me, (call.meta.speakerNames?[speaker] ?? "").isEmpty {
                             let ideas = library.nameIdeas(for: call)
@@ -846,30 +863,31 @@ private struct PeopleView: View {
                                 }
                                 .menuStyle(.borderlessButton)
                                 .fixedSize()
-                                .help("Обрати з учасників зустрічі та вже знайомих людей")
+                                .help(tr("Обрати з учасників зустрічі та вже знайомих людей", "Pick from meeting guests and people you know"))
                             }
                         }
                         if let twin = twin(of: speaker) {
-                            Button("Це одна людина — об'єднати") { library.merge(speaker, into: twin, in: call.id) }
-                                .help("Усе сказане цим голосом перейде до «\(call.name(of: twin))» вище: одна людина, один рядок.")
+                            Button(tr("Це одна людина — об'єднати", "Same person: merge")) { library.merge(speaker, into: twin, in: call.id) }
+                                .help(tr("Усе сказане цим голосом перейде до «\(call.name(of: twin))» вище: одна людина, один рядок.", "Everything this voice said moves to “\(call.name(of: twin))” above: one person, one row."))
                         } else if (call.meta.recognized ?? []).contains(speaker) {
-                            Text("впізнано за голосом")
+                            Text(tr("впізнано за голосом", "recognized by voice"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                            Button("Так") { library.confirm(speaker, in: call.id) }
-                                .help("Підтвердити: цей запис голосу допоможе впізнавати людину надалі. Якщо не так — просто виправ ім'я.")
+                            Button(tr("Так", "Yes")) { library.confirm(speaker, in: call.id) }
+                                .help(tr("Підтвердити: цей запис голосу допоможе впізнавати людину надалі. Якщо не так — просто виправ ім'я.", "Confirm: this voice sample will help recognize them later. If wrong, just fix the name."))
                         } else if let guess = call.meta.suggested?[speaker],
                                   (call.meta.speakerNames?[speaker] ?? "").isEmpty {
-                            Text("не впевнений")
+                            Text(tr("не впевнений", "not sure"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                            Button("Схоже на «\(guess)»?") { library.confirm(speaker, in: call.id) }
-                                .help("Голос схожий, але не настільки, щоб підписати самому. Натисни, якщо це справді ця людина.")
+                            Button(tr("Схоже на «\(guess)»?", "Sounds like “\(guess)”?")) { library.confirm(speaker, in: call.id) }
+                                .help(tr("Голос схожий, але не настільки, щоб підписати самому. Натисни, якщо це справді ця людина.", "Similar, but not enough to name automatically. Click if it really is them."))
                         }
                     }
                 }
             } footer: {
-                Text("Імена потрапляють у розшифровку цього дзвінка, у .txt і в «Огляд» → «Люди». Rozmova запам'ятовує голоси, які ти назвав або підтвердив, і підписує їх у наступних дзвінках лише тоді, коли певна. Якщо голос лише схожий — запропонує ім'я, а незнайомий лишить без імені.")
+                Text(tr("Імена потрапляють у розшифровку цього дзвінка, у .txt і в «Огляд» → «Люди». Rozmova запам'ятовує голоси, які ти назвав або підтвердив, і підписує їх у наступних дзвінках лише тоді, коли певна. Якщо голос лише схожий — запропонує ім'я, а незнайомий лишить без імені.",
+                        "Names go into this call's transcript, the .txt and “Overview” → “People”. Rozmova remembers voices you named or confirmed and names them in later calls only when sure. A similar voice gets a suggestion; an unknown one stays unnamed."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -887,13 +905,14 @@ private struct PeoplePage: View {
 
     private func askName(for person: Person) {
         let alert = NSAlert()
-        alert.messageText = "Як називати «\(person.name)»?"
-        alert.informativeText = "Ім'я зміниться в усіх дзвінках. Якщо вписати ім'я людини, яка вже є в списку, вони стануть однією."
+        alert.messageText = tr("Як називати «\(person.name)»?", "What should “\(person.name)” be called?")
+        alert.informativeText = tr("Ім'я зміниться в усіх дзвінках. Якщо вписати ім'я людини, яка вже є в списку, вони стануть однією.",
+                                  "The name changes in all calls. Enter the name of someone already listed to merge the two.")
         let field = NSTextField(string: person.name)
         field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
         alert.accessoryView = field
-        alert.addButton(withTitle: "Зберегти")
-        alert.addButton(withTitle: "Скасувати")
+        alert.addButton(withTitle: tr("Зберегти", "Save"))
+        alert.addButton(withTitle: tr("Скасувати", "Cancel"))
         alert.window.initialFirstResponder = field
         if alert.runModal() == .alertFirstButtonReturn {
             library.renamePerson(person.name, to: field.stringValue)
@@ -906,24 +925,26 @@ private struct PeoplePage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Люди").font(.largeTitle.bold())
-                    Text("Голоси, які ти назвав або підтвердив. За ними Rozmova підписує учасників у нових дзвінках.")
+                    Text(tr("Люди", "People")).font(.largeTitle.bold())
+                    Text(tr("Голоси, які ти назвав або підтвердив. За ними Rozmova підписує учасників у нових дзвінках.",
+                            "Voices you named or confirmed. Rozmova uses them to name participants in new calls."))
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 if others.isEmpty {
-                    ContentUnavailableView("Ще нікого", systemImage: "person.2",
-                                           description: Text("Назви співрозмовника у вкладці «Учасники» будь-якого дзвінка."))
+                    ContentUnavailableView(tr("Ще нікого", "Nobody yet"), systemImage: "person.2",
+                                           description: Text(tr("Назви співрозмовника у вкладці «Учасники» будь-якого дзвінка.",
+                                                          "Name a speaker on the “Participants” tab of any call.")))
                         .frame(maxWidth: .infinity, minHeight: 300)
                 }
                 ForEach(others, id: \.name) { person in
-                    Card(person.name, subtitle: "\(person.samples.count) зап. голосу") {
+                    Card(person.name, subtitle: tr("\(person.samples.count) зап. голосу", plural(person.samples.count, "voice sample"))) {
                         let samples = person.samples.sorted { $0.call > $1.call }
                         let open = library.openSamples.contains(person.name)
                         ForEach(open ? samples : Array(samples.prefix(3)), id: \.key) { sample in
                             sampleRow(sample)
                         }
                         if samples.count > 3 {
-                            Button(open ? "Згорнути" : "Показати всі \(samples.count)") {
+                            Button(open ? tr("Згорнути", "Show Less") : tr("Показати всі \(samples.count)", "Show All \(samples.count)")) {
                                 if open { library.openSamples.remove(person.name) } else { library.openSamples.insert(person.name) }
                             }
                             .buttonStyle(.link)
@@ -931,7 +952,7 @@ private struct PeoplePage: View {
                         let together = library.calls(with: person.name)
                         if !together.isEmpty {
                             Divider().padding(.vertical, 2)
-                            Text("Розмови · \(together.count)").font(.callout).foregroundStyle(.secondary)
+                            Text(tr("Розмови · \(together.count)", "Conversations · \(together.count)")).font(.callout).foregroundStyle(.secondary)
                             ForEach(together.prefix(6)) { call in
                                 Button {
                                     library.selection = call.id
@@ -947,13 +968,13 @@ private struct PeoplePage: View {
                                 .buttonStyle(.plain)
                             }
                             if together.count > 6 {
-                                Text("і ще \(together.count - 6)").font(.caption).foregroundStyle(.secondary)
+                                Text(tr("і ще \(together.count - 6)", "and \(together.count - 6) more")).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         HStack {
-                            Button("Перейменувати…") { askName(for: person) }
+                            Button(tr("Перейменувати…", "Rename…")) { askName(for: person) }
                             if others.count > 1 {
-                                Menu("Це та сама людина, що й…") {
+                                Menu(tr("Це та сама людина, що й…", "Same Person As…")) {
                                     ForEach(others.filter { $0.name != person.name }, id: \.name) { other in
                                         Button(other.name) { library.renamePerson(person.name, to: other.name) }
                                     }
@@ -965,8 +986,9 @@ private struct PeoplePage: View {
                     }
                 }
                 if let me = library.people.first(where: { $0.name == Transcriber.me }) {
-                    Card("Мій голос", subtitle: "\(me.samples.count) зап.") {
-                        Text("Зразки з дзвінків у навушниках. За ними Rozmova відрізняє тебе від людей, які сидять поруч і говорять у той самий мікрофон.")
+                    Card(tr("Мій голос", "My voice"), subtitle: tr("\(me.samples.count) зап.", plural(me.samples.count, "sample"))) {
+                        Text(tr("Зразки з дзвінків у навушниках. За ними Rozmova відрізняє тебе від людей, які сидять поруч і говорять у той самий мікрофон.",
+                                "Samples from calls on headphones. Rozmova uses them to tell you apart from people nearby speaking into the same microphone."))
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
@@ -979,21 +1001,21 @@ private struct PeoplePage: View {
         let call = library.calls.first { $0.id == sample.call }
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(call?.title ?? "Дзвінок видалено")
-                Text((call.map { Format.dayTime($0.meta.started) + " · " } ?? "") + "говорив(ла) " + Format.minutes(sample.seconds))
+                Text(call?.title ?? tr("Дзвінок видалено", "Call deleted"))
+                Text((call.map { Format.dayTime($0.meta.started) + " · " } ?? "") + tr("говорив(ла) ", "spoke ") + Format.minutes(sample.seconds))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             if call != nil {
-                Button("Відкрити") {
+                Button(tr("Відкрити", "Open")) {
                     player.tab = .people
                     library.selection = sample.call
                 }
-                .help("Відкрити дзвінок на вкладці «Учасники»: там голос можна послухати")
+                .help(tr("Відкрити дзвінок на вкладці «Учасники»: там голос можна послухати", "Open the call's “Participants” tab to hear the voice"))
             }
             Button { library.removeSample(sample) } label: { Image(systemName: "trash") }
                 .buttonStyle(.borderless)
-                .help("Не вчитися на цьому записі: якщо тут підписано не ту людину")
+                .help(tr("Не вчитися на цьому записі: якщо тут підписано не ту людину", "Don't learn from this sample (wrong person named)"))
         }
     }
 }
@@ -1187,17 +1209,17 @@ enum Palette {
 enum Format {
     private static func formatter(_ format: String) -> DateFormatter {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "uk_UA")
+        formatter.locale = L10n.locale
         formatter.dateFormat = format
         return formatter
     }
 
     static func dayTime(_ date: Date) -> String {
-        formatter("EEE, d MMM, HH:mm").string(from: date)
+        formatter(tr("EEE, d MMM, HH:mm", "EEE, MMM d, HH:mm")).string(from: date)
     }
 
     static func day(_ date: Date) -> String {
-        formatter("EEEE, d MMMM yyyy").string(from: date)
+        formatter(tr("EEEE, d MMMM yyyy", "EEEE, MMMM d, yyyy")).string(from: date)
     }
 
     static func timeRange(_ start: Date, _ duration: Double) -> String {
@@ -1206,11 +1228,12 @@ enum Format {
     }
 
     static func shortDay(_ date: Date) -> String {
-        formatter("d MMM yyyy").string(from: date)
+        formatter(tr("d MMM yyyy", "MMM d, yyyy")).string(from: date)
     }
 
     /// 1 дзвінок, 2 дзвінки, 5 дзвінків, 21 дзвінок.
     static func calls(_ count: Int) -> String {
+        if L10n.isEnglish { return plural(count, "call") }
         let word: String
         switch (count % 10, count % 100) {
         case (_, 11...14): word = "дзвінків"
@@ -1222,9 +1245,10 @@ enum Format {
     }
 
     static func minutes(_ seconds: Double) -> String {
-        if seconds < 60 { return "\(Int(seconds)) с" }
+        if seconds < 60 { return tr("\(Int(seconds)) с", "\(Int(seconds)) s") }
         let minutes = Int((seconds / 60).rounded())
-        return minutes < 60 ? "\(minutes) хв" : "\(minutes / 60) год \(minutes % 60) хв"
+        return minutes < 60 ? tr("\(minutes) хв", "\(minutes) min")
+            : tr("\(minutes / 60) год \(minutes % 60) хв", "\(minutes / 60) h \(minutes % 60) min")
     }
 }
 
@@ -1244,7 +1268,8 @@ private struct AnalysisView: View {
             if running {
                 VStack(spacing: 10) {
                     ProgressView()
-                    Text("Claude читає розшифровку й пише звіт. Для години розмови це 1–3 хвилини.")
+                    Text(tr("Claude читає розшифровку й пише звіт. Для години розмови це 1–3 хвилини.",
+                            "Claude is reading the transcript and writing the report. An hour of talk takes 1–3 minutes."))
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1255,13 +1280,13 @@ private struct AnalysisView: View {
                             Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
                         }
                         Spacer()
-                        Button("Скопіювати") {
+                        Button(tr("Скопіювати", "Copy")) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(report, forType: .string)
                         }
-                        Button("Відкрити .md") { NSWorkspace.shared.open(Analyst.file(layout)) }
+                        Button(tr("Відкрити .md", "Open .md")) { NSWorkspace.shared.open(Analyst.file(layout)) }
                         if Claude.apiKey() != nil {
-                            Button("Зробити заново") { Task { await analyst.run(layout) } }
+                            Button(tr("Зробити заново", "Redo")) { Task { await analyst.run(layout) } }
                         }
                     }
                     .controlSize(.small)
@@ -1276,14 +1301,16 @@ private struct AnalysisView: View {
                 VStack(spacing: 12) {
                     Image(systemName: "doc.text.magnifyingglass").font(.system(size: 30)).foregroundStyle(.secondary)
                     if call.pieces.isEmpty {
-                        Text("Немає розшифровки, тож аналізувати нічого.").foregroundStyle(.secondary)
+                        Text(tr("Немає розшифровки, тож аналізувати нічого.", "No transcript, so there is nothing to analyze.")).foregroundStyle(.secondary)
                     } else if Claude.apiKey() == nil {
-                        Text("Додай ключ Claude API в Налаштуваннях → Розшифровка, і тут з'явиться докладний звіт про дзвінок: усі питання, домовленості, хто що робить.")
+                        Text(tr("Додай ключ Claude API в Налаштуваннях → Розшифровка, і тут з'явиться докладний звіт про дзвінок: усі питання, домовленості, хто що робить.",
+                                "Add a Claude API key in Settings → Speech to get a detailed call report here: every topic, agreements, who does what."))
                             .foregroundStyle(.secondary).multilineTextAlignment(.center)
                     } else {
-                        Text("Докладний звіт про дзвінок: усі обговорені питання, домовленості, хто що робить.")
+                        Text(tr("Докладний звіт про дзвінок: усі обговорені питання, домовленості, хто що робить.",
+                                "A detailed call report: every topic discussed, agreements, who does what."))
                             .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        Button("Зробити звіт") { Task { await analyst.run(layout) } }
+                        Button(tr("Зробити звіт", "Create Report")) { Task { await analyst.run(layout) } }
                             .buttonStyle(.borderedProminent)
                     }
                     if let error = analyst.errors[call.id] {
