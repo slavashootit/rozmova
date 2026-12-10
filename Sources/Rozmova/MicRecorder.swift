@@ -5,6 +5,9 @@ import QuartzCore
 /// AVAudioEngine stops; we restart it on the new device and TrackWriter fills the gap.
 @MainActor
 final class MicRecorder {
+    /// Called on the main actor if a mid-call device switch could not be restarted.
+    var onRestartFailure: ((Error) -> Void)?
+
     private let engine = AVAudioEngine()
     private let writer: TrackWriter
     private var observer: NSObjectProtocol?
@@ -24,6 +27,7 @@ final class MicRecorder {
                     try self?.startEngine()
                 } catch {
                     Log.info("Microphone restart failed: \(error.localizedDescription)")
+                    self?.onRestartFailure?(error)
                 }
             }
         }

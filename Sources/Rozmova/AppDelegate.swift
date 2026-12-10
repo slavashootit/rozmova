@@ -195,6 +195,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.notifier.post(title: tr("Звук співрозмовника більше не пишеться", "The other side's audio stopped recording"),
                                 body: tr("\(error.localizedDescription) Мікрофон пишеться далі.", "\(error.localizedDescription) The microphone is still recording."))
         }
+        newSession.onMicrophoneFailure = { [weak self] error in
+            self?.notifier.post(title: tr("Мікрофон більше не пишеться", "The microphone stopped recording"),
+                                body: tr("\(error.localizedDescription) Звук співрозмовника пишеться далі.",
+                                         "\(error.localizedDescription) The other side's audio is still recording."))
+        }
         Task {
             do {
                 try await newSession.start()

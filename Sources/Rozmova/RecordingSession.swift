@@ -22,6 +22,8 @@ final class RecordingSession {
     /// Stop by itself when the detected call ends.
     let autoStop: Bool
     var onSystemCaptureFailure: ((Error) -> Void)?
+    /// Mid-call mic device switch that could not be restarted (AirPods etc.).
+    var onMicrophoneFailure: ((Error) -> Void)?
     private(set) var meta: SessionMeta
     private var origin = CACurrentMediaTime()
     private var mic: MicRecorder?
@@ -58,6 +60,9 @@ final class RecordingSession {
         self.system = system
 
         let mic = MicRecorder(writer: micWriter)
+        mic.onRestartFailure = { [weak self] error in
+            Task { @MainActor in self?.onMicrophoneFailure?(error) }
+        }
         do {
             try mic.start()
         } catch {
