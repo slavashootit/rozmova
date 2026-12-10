@@ -283,6 +283,9 @@ final class CallLibrary: ObservableObject {
         }
     }
 
+    /// False until the first read from disk is done: until then "no calls" would be a lie.
+    @Published private(set) var loaded = false
+
     func reload() {
         reloadGeneration += 1
         let generation = reloadGeneration
@@ -292,6 +295,7 @@ final class CallLibrary: ObservableObject {
             await MainActor.run {
                 guard generation == self.reloadGeneration else { return }
                 self.calls = loaded
+                self.loaded = true
                 self.linkEvents()
                 self.people = People.load()
                 let pages = [Self.overviewID, Self.calendarID, Self.peopleID, Self.askID]

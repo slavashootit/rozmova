@@ -278,7 +278,11 @@ private struct OverviewView: View {
                 }
                 .modifier(appear(0))
 
-                if overview.calls == 0 {
+                if !library.loaded {
+                    ProgressView(tr("Відкриваю дзвінки…", "Loading calls…"))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 80)
+                } else if overview.calls == 0 {
                     ContentUnavailableView(tr("За цей період дзвінків немає", "No calls in this period"), systemImage: "phone",
                                            description: Text(tr("Обери довший період або запиши дзвінок.", "Pick a longer period or record a call.")))
                         .frame(maxWidth: .infinity, minHeight: 300)
