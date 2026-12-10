@@ -10,6 +10,8 @@ Dates are taken from the tagged commits.
 - Notify when the microphone fails to restart mid-call
 - Clearer Groq “missing key” hint (Settings → Speech)
 - Open-source hygiene docs (CONTRIBUTING, SECURITY, CoC, templates, architecture)
+- `scripts/list-ui-strings.swift` to export `tr()` pairs for translators
+- VoiceOver label on the menu-bar status item matches the menu status line
 
 ## [0.15.0] — 2026-12-10
 
