@@ -29,6 +29,12 @@ enum AskCalls {
         var fromModel: Bool
     }
 
+    /// The question already on screen, so a follow-up is not asked from nothing.
+    struct Earlier: Equatable {
+        var question: String
+        var answer: String
+    }
+
     /// Keyword + name + recency scoring over call transcripts.
     static func retrieve(query: String, calls: [CallRecord], limit: Int = 12) -> [Hit] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -111,32 +117,57 @@ enum AskCalls {
                   "No model is set up yet — showing matching passages only. Add a key or Apple in Settings to get an answer.")
     }
 
-    static func answer(query: String, calls: [CallRecord], provider: AIProvider = .current) async -> Answer {
+    /// `[1]` plus title, time and speaker. The number is what the model is asked to cite.
+    static func numberedPassages(_ hits: [Hit]) -> String {
+        hits.enumerated().map { index, hit in
+            let when = hit.isReport ? tr("звіт", "report") : Timecode.string(hit.start)
+            return "[\(index + 1)] \(hit.callTitle) · \(when) · \(hit.speaker): \(hit.text)"
+        }.joined(separator: "\n")
+    }
+
+    static func prompt(query: String, hits: [Hit], earlier: Earlier? = nil) -> String {
+        let passages = numberedPassages(hits)
+        let prior: String
+        if let earlier {
+            let clipped = earlier.answer.count > 700 ? String(earlier.answer.prefix(700)) + "…" : earlier.answer
+            prior = tr("""
+            Попереднє питання: \(earlier.question)
+            Попередня відповідь, коротко: \(clipped)
+            Номери [1] і [2] нижче стосуються лише цих уривків, не попередньої відповіді.
+
+            """, """
+            Previous question: \(earlier.question)
+            Previous answer, shortened: \(clipped)
+            Numbers such as [1] and [2] below refer only to these passages, not to the previous answer.
+
+            """)
+        } else {
+            prior = ""
+        }
+        return tr("""
+        \(prior)Питання: \(query)
+
+        Уривки:
+        \(passages)
+
+        Відповідай стисло українською. Після тези, що спирається на уривок, постав його номер: [1]. Кілька уривків підряд: [1][2]. Назву дзвінка в тексті не пиши. Нічого поза уривками не вигадуй.
+        """, """
+        \(prior)Question: \(query)
+
+        Passages:
+        \(passages)
+
+        Answer briefly in English. After a claim that rests on a passage, put its number: [1]. Several passages in a row: [1][2]. Do not write the call title in the answer. Do not invent anything beyond the passages.
+        """)
+    }
+
+    static func answer(query: String, calls: [CallRecord], provider: AIProvider = .current, earlier: Earlier? = nil) async -> Answer {
         let hits = retrieve(query: query, calls: calls)
         guard provider.isReady, !hits.isEmpty else {
             return Answer(text: "", hits: hits, fromModel: false)
         }
         let packed = provider == .apple ? AppleOnDevice.fitPassages(hits) : Array(hits.prefix(8))
-        let context = packed.map { hit in
-            "[\(hit.source)] \(hit.speaker): \(hit.text)"
-        }.joined(separator: "\n")
-        let prompt = tr("""
-            Питання користувача: \(query)
-
-            Уривки з дзвінків:
-            \(context)
-
-            Відповідь коротко українською. Для кожної важливої тези згадай джерело (назва дзвінка й час).
-            Не вигадуй фактів поза уривками.
-            """, """
-            User question: \(query)
-
-            Passages from calls:
-            \(context)
-
-            Answer briefly in English. Cite the call title and timecode for each important claim.
-            Do not invent facts beyond the passages.
-            """)
+        let prompt = prompt(query: query, hits: packed, earlier: earlier)
         do {
             let text = try await askModel(provider: provider, prompt: prompt)
             return Answer(text: text, hits: packed, fromModel: true)
@@ -165,7 +196,7 @@ enum AskCalls {
             throw AIError.noSetup
         case .anthropic:
             return try await Claude.complete(user: prompt,
-                                             system: "Answer from the passages only. Cite sources.",
+                                             system: "Answer only from the numbered passages. Cite them as [1]. Do not repeat call titles.",
                                              model: provider.model).text
         case .xai, .openai, .custom:
             let base: String
@@ -178,7 +209,7 @@ enum AskCalls {
             let service = OpenAICompatible.Service(name: provider.name, baseURL: base, key: provider.apiKey(),
                                                    model: provider.model, includeUsage: provider != .custom)
             return try await OpenAICompatible.complete(service,
-                                                       system: "Answer from the passages only. Cite sources.",
+                                                       system: "Answer only from the numbered passages. Cite them as [1]. Do not repeat call titles.",
                                                        user: prompt).text
         }
     }

@@ -68,6 +68,10 @@ public enum LogicSuite {
         check("reminders.parseDueDate", remindersParseDueDate)
         check("ask.retrieve", askRetrieve)
         check("ask.fitPassages", askFitPassages)
+        check("ask.promptNumbers", askPromptNumbers)
+        check("ask.citeMarkers", askCiteMarkers)
+        check("ask.sourceGroups", askSourceGroups)
+        check("bookmarks.clusters", bookmarksClusters)
         check("ai.userMessageBlankLine", aiUserMessageBlankLine)
         return failures
     }
@@ -679,6 +683,76 @@ public enum LogicSuite {
         let hits = AskCalls.retrieve(query: "бюджет Олена", calls: [call])
         try expect(!hits.isEmpty, "should find budget talk")
         try expect(AskCalls.tokenize("a b").count == 0 || AskCalls.tokenize("ab cd").count == 2, "tokenize")
+    }
+
+    private static func askPromptNumbers() throws {
+        let previous = L10n.previewLanguage
+        defer { L10n.previewLanguage = previous }
+        let hits = [
+            AskCalls.Hit(callID: "a", callTitle: "План", start: 12, speaker: "Олена", text: "три ставки", score: 2),
+            AskCalls.Hit(callID: "b", callTitle: "Демо", start: 0, speaker: "Звіт", text: "без прайсу", score: 1, isReport: true),
+        ]
+        L10n.previewLanguage = .uk
+        let prompt = AskCalls.prompt(query: "бюджет", hits: hits)
+        try expect(prompt.contains("[1] План · 00:00:12 · Олена: три ставки"), "first passage numbered")
+        try expect(prompt.contains("[2] Демо · звіт · Звіт: без прайсу"), "report numbered")
+        try expect(prompt.contains("Назву дзвінка в тексті не пиши"), "instruction")
+        try expect(!prompt.contains("назва дзвінка й час"), "old citation instruction is gone")
+        let follow = AskCalls.prompt(query: "а ціни?", hits: hits,
+                                     earlier: AskCalls.Earlier(question: "бюджет", answer: String(repeating: "б", count: 800)))
+        try expect(follow.contains("Попереднє питання: бюджет"), "follow-up keeps the question")
+        try expect(follow.contains("…"), "long previous answer is clipped")
+        try expect(follow.contains("лише цих уривків"), "numbers stay tied to the new passages")
+        L10n.previewLanguage = .en
+        let english = AskCalls.prompt(query: "budget", hits: hits)
+        try expect(english.contains("Do not write the call title"), "english instruction")
+        try expect(english.contains("[2] Демо · report"), "english report label")
+    }
+
+    private static func askCiteMarkers() throws {
+        let hits = [
+            AskCalls.Hit(callID: "a", callTitle: "План кварталу", start: 40, speaker: "Олена", text: "ставки", score: 1),
+            AskCalls.Hit(callID: "a", callTitle: "План кварталу", start: 380, speaker: "Марко", text: "таблиця", score: 1),
+        ]
+        let parsed = AnswerCite.pieces(in: "Три ставки [1] і таблиця [2].", hits: hits)
+        try expectEqual(parsed, [
+            .text("Три ставки "), .marker(1), .text(" і таблиця "), .marker(2), .text("."),
+        ])
+        let pair = AnswerCite.pieces(in: "Разом [1, 2] кінець", hits: hits)
+        try expectEqual(pair, [.text("Разом "), .marker(1), .marker(2), .text(" кінець")])
+        let broken = AnswerCite.pieces(in: "Дивно [99] і [1, 9].", hits: hits)
+        try expectEqual(broken, [.text("Дивно [99] і [1, 9].")])
+        let legacy = AnswerCite.pieces(in: "Було [\(hits[0].source)] далі.", hits: hits)
+        try expectEqual(legacy, [.text("Було "), .marker(1), .text(" далі.")])
+        let unknown = AnswerCite.pieces(in: "Залишаємо [не джерело] як є.", hits: hits)
+        try expectEqual(unknown, [.text("Залишаємо [не джерело] як є.")])
+        try expectEqual(AnswerCite.normalized("Було [\(hits[0].source)] далі.", hits: hits), "Було [1] далі.")
+    }
+
+    private static func askSourceGroups() throws {
+        let plan = AskCalls.Hit(callID: "plan", callTitle: "План", start: 380, speaker: "Марко", text: "пізніше", score: 1)
+        let early = AskCalls.Hit(callID: "plan", callTitle: "План", start: 40, speaker: "Олена", text: "раніше", score: 2)
+        let report = AskCalls.Hit(callID: "plan", callTitle: "План", start: 0, speaker: "Звіт", text: "звіт", score: 3, isReport: true)
+        let other = AskCalls.Hit(callID: "sync", callTitle: "Синк", start: 10, speaker: "Андрій", text: "ціни", score: 1)
+        let groups = AskSources.groups(hits: [plan, other, early, report]) { _ in "8 груд." }
+        try expectEqual(groups.map(\.callID), ["plan", "sync"])
+        try expectEqual(groups[0].passages.map(\.number), [3, 1, 4])
+        try expect(groups[0].passages.last?.hit.isReport == true, "report stays last in the call")
+        try expectEqual(groups[0].date, "8 груд.")
+    }
+
+    private static func bookmarksClusters() throws {
+        let turns = [
+            Segment(start: 40, end: 90, speaker: "Співрозмовник 1", text: "Я б не чіпала фонд оплати цього кварталу зовсім"),
+            Segment(start: 200, end: 240, speaker: "Я", text: "Зафіксуймо найм"),
+        ]
+        let clusters = Bookmarks.clusters(marks: [70, 40, 55, 200], turns: turns) { $0 }
+        try expectEqual(clusters.count, 2)
+        try expectEqual(clusters[0].marks, [40, 55, 70])
+        try expectEqual(clusters[0].speaker, "Співрозмовник 1")
+        try expect(clusters[0].preview.hasPrefix("Я б не чіпала"), "preview is the turn under the first mark")
+        try expectEqual(clusters[1].marks, [200])
+        try expectEqual(Bookmarks.firstWords("один два три", limit: 2), "один два…")
     }
 
     private static func askFitPassages() throws {

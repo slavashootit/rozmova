@@ -2,8 +2,49 @@ import Foundation
 
 /// Pure helpers for "important moment" bookmarks stored as seconds from call start.
 enum Bookmarks {
-    /// Marks closer together than this are one moment.
+    /// Marks closer together than this are one moment while recording (a double press).
     static let minGap = 3.0
+
+    /// Marks no farther apart than this are one row in the call header.
+    static let clusterGap = 20.0
+
+    struct Cluster: Equatable {
+        var marks: [Double]
+        var speaker: String
+        var preview: String
+
+        var start: Double { marks.first ?? 0 }
+        var end: Double { marks.last ?? start }
+    }
+
+    /// Close marks collapse into one row. The words are the turn under the first mark.
+    static func clusters(marks: [Double], turns: [Segment], nameOf: (String) -> String, gap: Double = clusterGap) -> [Cluster] {
+        let sorted = marks.sorted()
+        guard let first = sorted.first else { return [] }
+        var groups: [[Double]] = [[first]]
+        for mark in sorted.dropFirst() {
+            if let last = groups[groups.count - 1].last, mark - last <= gap {
+                groups[groups.count - 1].append(mark)
+            } else {
+                groups.append([mark])
+            }
+        }
+        return groups.map { group in
+            let turn = turnIndex(at: group[0], in: turns).map { turns[$0] }
+            return Cluster(
+                marks: group,
+                speaker: turn.map { nameOf($0.speaker) } ?? "",
+                preview: firstWords(turn?.text ?? "", limit: 14)
+            )
+        }
+    }
+
+    static func firstWords(_ text: String, limit: Int) -> String {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard words.count > limit else { return trimmed }
+        return words.prefix(limit).joined(separator: " ") + "…"
+    }
 
     static func isNew(_ seconds: Double, after last: Double?) -> Bool {
         guard let last else { return true }

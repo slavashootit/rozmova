@@ -142,6 +142,20 @@ final class CallLibrary: ObservableObject {
 
     /// The question the shown answer belongs to (the field may be edited meanwhile).
     private(set) var askedQuestion = ""
+    /// Where Back on the answer page returns. Nil sends the reader to Overview.
+    private var askReturn: String?
+
+    func openAskPage() {
+        if selection != Self.askID {
+            askReturn = selection
+        }
+        selection = Self.askID
+    }
+
+    func leaveAskPage() {
+        selection = askReturn ?? Self.overviewID
+        askReturn = nil
+    }
 
     /// In-memory fixture for the design snapshot harness. Does not read or write History.
     func installDesignPreview(calls: [CallRecord], selection: String) {
@@ -151,7 +165,7 @@ final class CallLibrary: ObservableObject {
 
     func installDesignAsk(question: String, answer: AskCalls.Answer) {
         askedQuestion = question
-        askQuery = question
+        askQuery = ""
         askAnswer = answer
         askBusy = false
         selection = Self.askID
@@ -165,15 +179,22 @@ final class CallLibrary: ObservableObject {
     }
 
     func askCalls() {
-        let q = askQuery
-        guard !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !askBusy else { return }
+        let q = askQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, !askBusy else { return }
+        let earlier: AskCalls.Earlier? = {
+            guard let answer = askAnswer, !askedQuestion.isEmpty, q != askedQuestion else { return nil }
+            let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            return AskCalls.Earlier(question: askedQuestion, answer: text)
+        }()
         askBusy = true
         askAnswer = nil
         askedQuestion = q
+        askQuery = ""
         selection = Self.askID
         let snapshot = calls
         Task {
-            let answer = await AskCalls.answer(query: q, calls: snapshot)
+            let answer = await AskCalls.answer(query: q, calls: snapshot, earlier: earlier)
             await MainActor.run {
                 self.askAnswer = answer
                 self.askBusy = false
