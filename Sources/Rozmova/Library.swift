@@ -126,7 +126,81 @@ final class CallLibrary: ObservableObject {
     /// People whose full list of voice samples is open on the "Люди" page.
     @Published var openSamples: Set<String> = []
 
+    /// "Ask your calls" field + answer.
+    @Published var askQuery = ""
+    @Published var askBusy = false
+    @Published var askAnswer: AskCalls.Answer?
+    /// Reminders sheet for the selected call.
+    @Published var remindersOpen = false
+    @Published var reminderTasks: [CallTaskDraft] = []
+    @Published var reminderListID: String = ""
+    @Published var reminderBusy = false
+    @Published var reminderNote = ""
+
     var shortCalls: [CallRecord] { calls.filter(\.isShort) }
+
+    func askCalls() {
+        let q = askQuery
+        guard !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !askBusy else { return }
+        askBusy = true
+        askAnswer = nil
+        let snapshot = calls
+        Task {
+            let answer = await AskCalls.answer(query: q, calls: snapshot)
+            await MainActor.run {
+                self.askAnswer = answer
+                self.askBusy = false
+            }
+        }
+    }
+
+    func prepareReminders(for call: CallRecord) {
+        remindersOpen = true
+        reminderBusy = true
+        reminderNote = ""
+        reminderTasks = []
+        Task {
+            let allowed = await RemindersExport.requestAccess()
+            guard allowed else {
+                await MainActor.run {
+                    self.reminderBusy = false
+                    self.reminderNote = tr("Немає доступу до Нагадувань.", "No access to Reminders.")
+                }
+                return
+            }
+            do {
+                let list = try RemindersExport.defaultList()
+                let tasks = try await RemindersExport.extractTasks(for: call)
+                await MainActor.run {
+                    self.reminderListID = list.calendarIdentifier
+                    self.reminderTasks = tasks
+                    self.reminderBusy = false
+                    if tasks.isEmpty {
+                        self.reminderNote = tr("Задач не знайдено. Можеш додати вручну в списку нижче — або зроби звіт і спробуй знову.",
+                                               "No tasks found. You can add some below — or create a report and try again.")
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.reminderBusy = false
+                    self.reminderNote = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func saveReminders(for call: CallRecord) {
+        reminderBusy = true
+        do {
+            try RemindersExport.add(tasks: reminderTasks, listID: reminderListID,
+                                    callTitle: call.title, callDate: call.meta.started)
+            reminderNote = tr("Додано в Нагадування.", "Added to Reminders.")
+            remindersOpen = false
+        } catch {
+            reminderNote = error.localizedDescription
+        }
+        reminderBusy = false
+    }
 
     func reload() {
         reloadGeneration += 1

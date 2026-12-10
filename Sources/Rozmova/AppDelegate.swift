@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var processingCount = 0
     private let settings = SettingsWindowController()
     private let cabinet = CabinetWindowController()
+    private let firstRun = FirstRunWindowController()
     private let updates = Updater(.init(repo: "slavashootit/rozmova", bundleID: "com.slava.rozmova",
                                         assetSuffix: ".dmg", preferredIdentity: "Kadr Dev"))
     private var hotKey: HotKey?
@@ -47,6 +48,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         detector.onCallStarted = { [weak self] call in self?.callStarted(call) }
         detector.onCallEnded = { [weak self] call in self?.callEnded(call) }
         detector.start()
+
+        if FirstRunModel.shouldShow {
+            DispatchQueue.main.async { [weak self] in self?.firstRun.show() }
+        }
+        NotificationCenter.default.addObserver(forName: .rozmovaShowFirstRun, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.firstRun.show() }
+        }
 
         // Old technical files: now, then every 6 hours while the app sits in the menu bar.
         let days = Prefs.cleanupDays

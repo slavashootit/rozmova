@@ -61,6 +61,8 @@ public enum LogicSuite {
         check("export.markdown", exportMarkdown)
         check("apple.chunk", appleChunk)
         check("apple.ukrainianGate", appleUkrainianGate)
+        check("reminders.parseTasks", remindersParseTasks)
+        check("ask.retrieve", askRetrieve)
         return failures
     }
 
@@ -593,5 +595,26 @@ public enum LogicSuite {
         let warn = AppleOnDevice.ukrainianWarning(forTranscriptLanguage: "uk")
         try expect(warn != nil, "uk transcripts must show the language caveat")
         try expect(AppleOnDevice.ukrainianWarning(forTranscriptLanguage: "en") == nil, "en needs no uk caveat")
+    }
+
+    private static func remindersParseTasks() throws {
+        let json = #"[{"who":"Олена","what":"надіслати бюджет","due":"2026-12-15"},{"who":"","what":"","due":null}]"#
+        let tasks = RemindersExport.parseTasks(from: json)
+        try expectEqual(tasks.count, 1)
+        try expectEqual(tasks[0].who, "Олена")
+        try expect(tasks[0].what.contains("бюджет"), "what")
+        try expect(tasks[0].due != nil, "due parsed")
+    }
+
+    private static func askRetrieve() throws {
+        let meta = SessionMeta(app: "Zoom", title: "Бюджет з Оленою", started: Date(),
+                               duration: 60, language: "uk", hasScreen: false)
+        let call = CallRecord(id: "Call_ask", meta: meta, pieces: [
+            Segment(start: 0, end: 5, speaker: "Я", text: "Давай про бюджет"),
+            Segment(start: 5, end: 12, speaker: "Співрозмовник 1", text: "Ок, надішлю таблицю"),
+        ])
+        let hits = AskCalls.retrieve(query: "бюджет Олена", calls: [call])
+        try expect(!hits.isEmpty, "should find budget talk")
+        try expect(AskCalls.tokenize("a b").count == 0 || AskCalls.tokenize("ab cd").count == 2, "tokenize")
     }
 }

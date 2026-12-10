@@ -44,5 +44,9 @@
 	<string>Rozmova записує твій голос під час дзвінків.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Rozmova записує звук програми дзвінка (співрозмовників), без запису екрана.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Rozmova додає задачі з дзвінка в Нагадування macOS — лише коли ти сам натиснеш «Додати задачі».</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Rozmova додає задачі з дзвінка в Нагадування macOS — лише коли ти сам натиснеш «Додати задачі».</string>
 </dict>
 </plist>

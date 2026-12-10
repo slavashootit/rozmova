@@ -165,7 +165,65 @@ private struct CallList: View {
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .top) {
+            AskCallsBar(library: library)
+        }
         .searchable(text: $library.query, placement: .sidebar, prompt: tr("Пошук у розмовах", "Search conversations"))
+    }
+}
+
+private struct AskCallsBar: View {
+    @ObservedObject var library: CallLibrary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                TextField(tr("Спитай свої дзвінки…", "Ask your calls…"), text: $library.askQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { library.askCalls() }
+                Button {
+                    library.askCalls()
+                } label: {
+                    Image(systemName: "sparkle.magnifyingglass")
+                }
+                .disabled(library.askBusy || library.askQuery.trimmingCharacters(in: .whitespaces).isEmpty)
+                .help(tr("Знайти уривки й відповісти", "Find passages and answer"))
+            }
+            Text(AskCalls.privacyLine(provider: AIProvider.current))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if library.askBusy {
+                ProgressView().controlSize(.mini)
+            }
+            if let answer = library.askAnswer {
+                if answer.fromModel, !answer.text.isEmpty {
+                    Text(answer.text)
+                        .font(.caption)
+                        .textSelection(.enabled)
+                        .padding(6)
+                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                }
+                ForEach(answer.hits.prefix(5)) { hit in
+                    Button {
+                        library.selection = hit.callID
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(hit.callTitle) · \(Timecode.string(hit.start))")
+                                .font(.caption2.weight(.semibold))
+                            Text("\(hit.speaker): \(hit.text)")
+                                .font(.caption2)
+                                .lineLimit(2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(8)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
@@ -535,6 +593,9 @@ private struct CallDetail: View {
         } message: {
             Text(tr("У Смітник потраплять і запис, і розшифровка зі статистикою: дзвінок зникне з «Огляду».", "The recording, transcript and statistics go to the Trash; the call disappears from “Overview”."))
         }
+        .sheet(isPresented: $library.remindersOpen) {
+            RemindersSheet(library: library, call: call)
+        }
     }
 
     private var header: some View {
@@ -588,6 +649,11 @@ private struct CallDetail: View {
                     Button(Analyst.load(call.layout) == nil ? tr("Зробити звіт про дзвінок", "Create Call Report") : tr("Зробити звіт заново", "Redo Report")) {
                         player.tab = .analysis
                         Task { await Analyst.shared.run(call.layout) }
+                    }
+                }
+                if Analyst.load(call.layout) != nil || !call.pieces.isEmpty {
+                    Button(tr("Додати задачі в Нагадування…", "Add tasks to Reminders…")) {
+                        library.prepareReminders(for: call)
                     }
                 }
                 if call.layout.hasTracks {
@@ -1440,5 +1506,51 @@ private struct MarkdownBlocks: View {
             return Text(attributed)
         }
         return Text(string)
+    }
+}
+
+// MARK: - Reminders sheet
+
+private struct RemindersSheet: View {
+    @ObservedObject var library: CallLibrary
+    let call: CallRecord
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(tr("Додати задачі в Нагадування", "Add tasks to Reminders"))
+                .font(.title3.weight(.semibold))
+            Text(tr("Список за замовчуванням — «Rozmova» (створиться, якщо немає).",
+                    "Default list is “Rozmova” (created if missing)."))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            if library.reminderBusy {
+                ProgressView()
+            } else {
+                List {
+                    ForEach($library.reminderTasks) { $task in
+                        HStack(alignment: .top) {
+                            Toggle("", isOn: $task.included).labelsHidden()
+                            VStack(alignment: .leading, spacing: 4) {
+                                TextField(tr("Хто", "Who"), text: $task.who)
+                                TextField(tr("Що зробити", "What"), text: $task.what)
+                            }
+                        }
+                    }
+                }
+                .frame(minHeight: 220)
+            }
+            if !library.reminderNote.isEmpty {
+                Text(library.reminderNote).font(.caption).foregroundStyle(.orange)
+            }
+            HStack {
+                Button(tr("Скасувати", "Cancel")) { library.remindersOpen = false }
+                Spacer()
+                Button(tr("Додати", "Add")) { library.saveReminders(for: call) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(library.reminderBusy || library.reminderTasks.filter(\.included).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 480, height: 420)
     }
 }

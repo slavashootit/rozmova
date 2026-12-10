@@ -32,17 +32,28 @@ enum Claude {
         """)
     }
 
+    /// Lightweight completion with a custom system prompt (e.g. JSON task extraction).
+    static func complete(user: String, system: String, model: String, maxTokens: Int = 4096) async throws -> AIReport {
+        try await analyze(user: user, model: model, system: system, maxTokens: maxTokens, useReportDefaults: false)
+    }
+
     static func analyze(user: String, model: String) async throws -> AIReport {
+        try await analyze(user: user, model: model, system: tr(systemPrompt, englishSystemPrompt),
+                          maxTokens: 64000, useReportDefaults: true)
+    }
+
+    private static func analyze(user: String, model: String, system: String,
+                                maxTokens: Int, useReportDefaults: Bool) async throws -> AIReport {
         guard let key = AIProvider.anthropic.apiKey() else { throw ClaudeError.noKey }
         var body: [String: Any] = [
             "model": model,
-            "max_tokens": 64000,
+            "max_tokens": maxTokens,
             "stream": true,
-            "system": tr(systemPrompt, englishSystemPrompt),
+            "system": system,
             "messages": [["role": "user", "content": user]],
         ]
         // A model typed in by hand may reject these, so they go with the default one only.
-        let isDefault = model == defaultModel
+        let isDefault = useReportDefaults && model == defaultModel
         if isDefault {
             body["output_config"] = ["effort": "high"]
             // A policy decline on one model is retried on another inside the same call.

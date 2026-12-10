@@ -71,4 +71,6 @@ extension HotKey {
 extension Notification.Name {
     /// Posted by the settings window when the shortcut is switched on or off.
     static let rozmovaHotKeyChanged = Notification.Name("RozmovaHotKeyChanged")
+    /// Re-open the first-run wizard from Settings.
+    static let rozmovaShowFirstRun = Notification.Name("RozmovaShowFirstRun")
 }

@@ -268,6 +268,14 @@ private struct RecordingsSettings: View {
                 Text("English").tag(L10n.Choice.en)
             }
             Section {
+                Button(tr("Пройти налаштування знову…", "Run setup again…")) {
+                    Prefs.firstRunDone = false
+                    NotificationCenter.default.post(name: .rozmovaShowFirstRun, object: nil)
+                }
+            } header: {
+                Text(tr("Початок роботи", "Getting started"))
+            }
+            Section {
                 LabeledContent(tr("Тека", "Folder")) {
                     Text(model.folderPath)
                         .textSelection(.enabled)
