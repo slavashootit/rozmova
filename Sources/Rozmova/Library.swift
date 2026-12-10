@@ -110,8 +110,13 @@ final class CallLibrary: ObservableObject {
 
     /// Set by AppDelegate: transcribe a call again (while its separate tracks still exist).
     var onReprocess: (Layout) -> Void = { _ in }
+    /// Persist failed (rename / merge / meta): surfaced as a notification.
+    var onSaveFailure: (String) -> Void = { _ in }
 
     var selected: CallRecord? { calls.first { $0.id == selection } }
+
+    /// Generation so a slow reload does not overwrite a newer one.
+    private var reloadGeneration = 0
 
     var overview: Overview { Overview(calls.filter { !$0.isShort }.map(\.summary), period: period) }
 
@@ -124,21 +129,36 @@ final class CallLibrary: ObservableObject {
     var shortCalls: [CallRecord] { calls.filter(\.isShort) }
 
     func reload() {
+        reloadGeneration += 1
+        let generation = reloadGeneration
+        let history = Prefs.historyFolder
+        Task.detached(priority: .userInitiated) {
+            let loaded = Self.loadCalls(from: history)
+            await MainActor.run {
+                guard generation == self.reloadGeneration else { return }
+                self.calls = loaded
+                self.linkEvents()
+                self.people = People.load()
+                let pages = [Self.overviewID, Self.calendarID, Self.peopleID]
+                if self.selection == nil
+                    || (!pages.contains(self.selection!) && !self.calls.contains(where: { $0.id == self.selection })) {
+                    self.selection = Self.overviewID
+                }
+            }
+        }
+    }
+
+    /// Disk work for `reload` — safe off the main actor.
+    nonisolated private static func loadCalls(from history: URL) -> [CallRecord] {
         let fm = FileManager.default
-        let folders = (try? fm.contentsOfDirectory(at: Prefs.historyFolder, includingPropertiesForKeys: nil,
+        let folders = (try? fm.contentsOfDirectory(at: history, includingPropertiesForKeys: nil,
                                                     options: [.skipsHiddenFiles])) ?? []
-        calls = folders.compactMap { folder -> CallRecord? in
+        return folders.compactMap { folder -> CallRecord? in
             let layout = Layout(name: folder.lastPathComponent, mediaFolder: folder)
             guard let meta = try? SessionMeta.load(from: layout) else { return nil }
             return CallRecord(id: layout.name, meta: meta, pieces: SegmentsFile.load(layout))
         }
         .sorted { $0.meta.started > $1.meta.started }
-        linkEvents()
-        people = People.load()
-        let pages = [Self.overviewID, Self.calendarID, Self.peopleID]
-        if selection == nil || (!pages.contains(selection!) && !calls.contains(where: { $0.id == selection })) {
-            selection = Self.overviewID
-        }
     }
 
     /// Names calls recorded before Calendar access (or before this version) after their events.
@@ -234,6 +254,8 @@ final class CallLibrary: ObservableObject {
             try call.meta.save(to: call.layout)
         } catch {
             Log.info("Saving \(id) after deleting its media failed: \(error.localizedDescription)")
+            onSaveFailure(tr("Не вдалося зберегти стан після видалення запису: \(error.localizedDescription)",
+                             "Couldn't save state after deleting the recording: \(error.localizedDescription)"))
         }
     }
 
@@ -371,6 +393,8 @@ final class CallLibrary: ObservableObject {
             }
         } catch {
             Log.info("Merging voices failed: \(error.localizedDescription)")
+            onSaveFailure(tr("Не вдалося об'єднати голоси: \(error.localizedDescription)",
+                             "Couldn't merge voices: \(error.localizedDescription)"))
             return
         }
         People.assign(call: id, label: speaker, print: nil, seconds: 0, name: "")
@@ -388,6 +412,8 @@ final class CallLibrary: ObservableObject {
             }
         } catch {
             Log.info("Saving \(call.id) failed: \(error.localizedDescription)")
+            onSaveFailure(tr("Не вдалося зберегти «\(call.id)»: \(error.localizedDescription)",
+                             "Couldn't save “\(call.id)”: \(error.localizedDescription)"))
         }
     }
 }

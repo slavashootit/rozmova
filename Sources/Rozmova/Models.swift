@@ -77,6 +77,12 @@ struct SessionMeta: Codable {
     var mediaDeleted: Bool?
     /// How the other side was captured: `processTap`, `globalTap`, or `screenCaptureKit`.
     var systemAudioCapture: String?
+    /// Write/convert failures on the mic track during the session (nil = none counted).
+    var micWriteFailures: Int?
+    /// Write/convert failures on the other-side track during the session.
+    var systemWriteFailures: Int?
+    /// Moments the user marked while recording (seconds from start).
+    var bookmarks: [Double]?
 
     /// The calendar event names a call better than a window title like "Zoom Meeting".
     var displayTitle: String {

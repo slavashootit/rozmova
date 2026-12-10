@@ -51,6 +51,9 @@ public enum LogicSuite {
         check("tap.prefixMatching", tapPrefixMatching)
         check("tap.fallbackDecision", tapFallbackDecision)
         check("tap.hostSeconds", tapHostSeconds)
+        check("reliability.trackWriteHealth", reliabilityTrackWriteHealth)
+        check("reliability.incompleteRecording", reliabilityIncompleteRecording)
+        check("reliability.voiceDistanceLength", reliabilityVoiceDistanceLength)
         return failures
     }
 
@@ -220,6 +223,40 @@ public enum LogicSuite {
             Segment(start: 10, end: 25, speaker: "A", text: "y"),
         ])["A"]!, 25, accuracy: 0.01)
         try expect(People.sure < People.maybe, "sure < maybe")
+    }
+
+    private static func reliabilityVoiceDistanceLength() throws {
+        try expectEqual(Double(VoiceBook.distance([1, 0, 0], [1, 0])), 2, accuracy: 0.0001,
+                        "different lengths must not compare")
+        try expectEqual(Double(VoiceBook.distance([], [])), 2, accuracy: 0.0001, "empty prints")
+    }
+
+    private static func reliabilityTrackWriteHealth() throws {
+        try expect(!TrackWriteHealth.isCompromised(failureCount: 0), "zero failures ok")
+        try expect(TrackWriteHealth.isCompromised(failureCount: 1), "any failure counts")
+        try expect(TrackWriteHealth.isCompromised(failureCount: 12), "many failures")
+    }
+
+    private static func reliabilityIncompleteRecording() throws {
+        try withDemoHome { home in
+            let folder = home.appendingPathComponent("Call_test_empty", isDirectory: true)
+            let layout = Layout(mediaFolder: folder)
+            for url in [folder, layout.raw, layout.history] {
+                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            }
+            try expect(!IncompleteRecording.hasRealAudio(at: layout), "empty folders")
+            try expect(IncompleteRecording.discardIfEmpty(layout), "should discard empty")
+            try expect(!FileManager.default.fileExists(atPath: folder.path), "media gone")
+
+            let kept = home.appendingPathComponent("Call_test_audio", isDirectory: true)
+            let keptLayout = Layout(mediaFolder: kept)
+            try FileManager.default.createDirectory(at: keptLayout.raw, withIntermediateDirectories: true)
+            let mic = keptLayout.mic
+            try Data(repeating: 1, count: IncompleteRecording.minAudioBytes).write(to: mic)
+            try expect(IncompleteRecording.hasRealAudio(at: keptLayout), "mic bytes count")
+            try expect(!IncompleteRecording.discardIfEmpty(keptLayout), "must not delete real audio")
+            try expect(FileManager.default.fileExists(atPath: mic.path), "mic still there")
+        }
     }
 
     private static func peopleCarryOver() throws {

@@ -31,6 +31,8 @@ final class RecordingSession {
     /// Process-tap capture when available (macOS 14.2+, audio-only). Held as AnyObject for older OS.
     private var processTap: AnyObject?
     private var writers: [TrackWriter] = []
+    /// Set when a meta.json write fails; AppDelegate surfaces it once.
+    private(set) var metaSaveError: Error?
 
     var elapsed: Double { CACurrentMediaTime() - origin }
 
@@ -121,7 +123,19 @@ final class RecordingSession {
             meta.systemAudioCapture = tap.currentPath.rawValue
             await tap.stop()
         }
+        // Snapshot failures before close clears the writers' usefulness for UI.
+        if writers.count >= 2 {
+            let micSnap = writers[0].snapshot()
+            let sysSnap = writers[1].snapshot()
+            if TrackWriteHealth.isCompromised(failureCount: micSnap.failures) {
+                meta.micWriteFailures = micSnap.failures
+            }
+            if TrackWriteHealth.isCompromised(failureCount: sysSnap.failures) {
+                meta.systemWriteFailures = sysSnap.failures
+            }
+        }
         writers.forEach { $0.close() }
+        writers = []
         meta.duration = elapsed
         system = nil
         processTap = nil
@@ -129,8 +143,22 @@ final class RecordingSession {
             try meta.save(to: layout)
         } catch {
             Log.info("meta.json save failed: \(error.localizedDescription)")
+            metaSaveError = error
         }
         return meta
+    }
+
+    /// Bookmark the current moment (seconds from session start).
+    func markMoment() {
+        var marks = meta.bookmarks ?? []
+        marks.append(elapsed)
+        meta.bookmarks = marks
+        do {
+            try meta.save(to: layout)
+        } catch {
+            Log.info("Bookmark meta save failed: \(error.localizedDescription)")
+            metaSaveError = error
+        }
     }
 
     /// <recordings>/Call_2026-10-11_21-15, with _2, _3... if that minute is taken anywhere.

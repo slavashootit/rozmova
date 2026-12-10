@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let prompt = CallPrompt()
     private var session: RecordingSession?
     private var starting = false
+    /// Session whose `start()` is still running (folder already exists).
+    private var startingSession: RecordingSession?
     /// The call the "record?" prompt is about.
     private var pendingCall: CallApp?
     private var tick: Timer?
@@ -33,6 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifier.setUp()
         notifier.onOpen = { [weak self] url in self?.open(url) }
         cabinet.library.onReprocess = { [weak self] layout in self?.enqueue(layout) }
+        cabinet.library.onSaveFailure = { [weak self] message in
+            self?.notifier.post(title: tr("Не збереглося", "Couldn't save"), body: message)
+        }
         Migration.run()
         prompt.onRecord = { [weak self] in self?.recordPendingCall() }
         prompt.onDismiss = { [weak self] in self?.pendingCall = nil }
@@ -131,14 +136,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let session else { return .terminateNow }
+        let active = session ?? startingSession
+        guard active != nil || starting else { return .terminateNow }
         // Close the files properly, otherwise the last minutes of audio are lost.
+        // Cap wait so a hung ScreenCaptureKit stop cannot freeze Quit forever.
+        let toStop = session
+        let pending = startingSession
         self.session = nil
         Task {
-            await session.stop()
+            // If start() is still running, give it a short window to finish or fail.
+            if toStop == nil, starting {
+                let deadline = Date().addingTimeInterval(8)
+                while starting, Date() < deadline {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+            }
+            let session = toStop ?? self.session ?? pending ?? self.startingSession
+            self.session = nil
+            self.startingSession = nil
+            if let session {
+                let finished = await Self.withTimeout(seconds: 8) {
+                    _ = await session.stop()
+                }
+                if !finished {
+                    Log.info("session.stop timed out on quit")
+                }
+                // Half-made Call_… with no real audio: clean up. Never delete real recordings.
+                IncompleteRecording.discardIfEmpty(session.layout)
+            }
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// Runs `work` and returns false if it does not finish within `seconds`.
+    private static func withTimeout(seconds: Double, work: @escaping @MainActor () async -> Void) async -> Bool {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask { @MainActor in
+                await work()
+                return true
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
     }
 
     // MARK: - Calls
@@ -205,12 +250,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 body: tr("\(error.localizedDescription) Звук співрозмовника пишеться далі.",
                                          "\(error.localizedDescription) The other side's audio is still recording."))
         }
+        startingSession = newSession
         Task {
             do {
                 try await newSession.start()
+                startingSession = nil
                 session = newSession
                 Log.info("Recording: \(newSession.folder.path)")
             } catch {
+                startingSession = nil
+                IncompleteRecording.discardIfEmpty(newSession.layout)
                 try? FileManager.default.removeItem(at: newSession.folder)
                 let wantsScreen = screen ?? Prefs.recordScreen
                 let hint: String
@@ -262,6 +311,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   "Couldn't build the combined audio file; the separate tracks are in the hidden .raw folder.")
             }
             notifier.post(title: tr("Запис збережено", "Recording saved"), body: body, file: session.folder)
+            if let micFails = meta.micWriteFailures, TrackWriteHealth.isCompromised(failureCount: micFails) {
+                notifier.post(title: tr("Доріжка мікрофона пошкоджена", "Microphone track may be incomplete"),
+                              body: tr("Під час запису частина звуку з мікрофона не записалась (\(micFails)). Розшифровка твоєї сторони може бути дірявою.",
+                                       "Some microphone audio failed to write (\(micFails)). Your side of the transcript may have gaps."),
+                              file: session.folder)
+            }
+            if let sysFails = meta.systemWriteFailures, TrackWriteHealth.isCompromised(failureCount: sysFails) {
+                notifier.post(title: tr("Доріжка співрозмовника пошкоджена", "Other-side track may be incomplete"),
+                              body: tr("Під час запису частина звуку співрозмовника не записалась (\(sysFails)). Розшифровка може бути дірявою.",
+                                       "Some other-side audio failed to write (\(sysFails)). The transcript may have gaps."),
+                              file: session.folder)
+            }
+            if let error = session.metaSaveError {
+                notifier.post(title: tr("Не збереглися дані дзвінка", "Couldn't save call data"),
+                              body: error.localizedDescription, file: session.folder)
+            }
             enqueue(session.layout)
         }
     }

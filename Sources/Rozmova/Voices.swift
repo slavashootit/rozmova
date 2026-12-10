@@ -166,9 +166,11 @@ enum VoiceBook {
     }
 
     /// Cosine distance: 0 for the same direction, 1 for unrelated prints.
+    /// Different lengths are incomparable (e.g. after a model change) → 2.
     static func distance(_ a: [Float], _ b: [Float]) -> Float {
+        guard a.count == b.count, !a.isEmpty else { return 2 }
         var dot: Float = 0, normA: Float = 0, normB: Float = 0
-        for index in 0..<min(a.count, b.count) {
+        for index in a.indices {
             dot += a[index] * b[index]
             normA += a[index] * a[index]
             normB += b[index] * b[index]
