@@ -364,6 +364,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.image = image
             button.imagePosition = .imageLeading
         }
+        // VoiceOver: speak the same status line the menu shows as the first item.
+        let spoken = statusLine()
+        if button.accessibilityLabel() != spoken {
+            button.setAccessibilityLabel(spoken)
+        }
     }
 
     private func statusLine() -> String {
