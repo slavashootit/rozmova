@@ -16,6 +16,10 @@ Only when you turn the feature on and provide credentials:
 |---------|-------------|--------------|
 | Transcription with **Groq** | `api.groq.com` | Audio chunks of the call |
 | Call report (**Anthropic / xAI / OpenAI / custom**) | The provider you chose (or your own OpenAI-compatible server) | The **transcript text** (and participant labels). Audio is not sent. |
+| Call report (**Apple on this Mac**) | Nowhere (on-device Foundation Models) | Transcript stays on the Mac |
+| “Ask your calls” with a **cloud** provider | Same as that provider | Only the **selected passages**, not the whole archive |
+| “Ask your calls” with **Apple** | Nowhere | Local model only |
+| Add tasks to **Reminders** | Nowhere (EventKit on device) | Nothing leaves the Mac |
 | Update check | `api.github.com` | App version check; download of the release DMG if you install an update |
 | First Parakeet run | FluidAudio’s model download URL | Model weights (~0.6 GB), once, cached locally |
 
@@ -23,7 +27,8 @@ API keys are stored in the macOS Keychain (`service` `com.slava.rozmova`), not i
 project files. Never commit keys, `.env` files or Keychain dumps.
 
 Calendar access (optional) reads EventKit locally for meeting titles and
-reminders; event data is not sent to Rozmova servers (there are none).
+meeting reminders; event data is not sent to Rozmova servers (there are none).
+Reminders access is requested only when you choose “Add tasks to Reminders”.
 
 ## Supported versions
 
@@ -51,5 +56,6 @@ follow-up.
 - **Screen & System Audio Recording** — only when you also record the screen (ScreenCaptureKit)  
 - **Notifications** — “recording saved”, transcript ready, update available  
 - **Calendar** (optional) — name calls from meetings, remind before online events  
+- **Reminders** (optional) — only when adding tasks from a call report  
 
 Changing a permission in System Settings usually requires relaunching Rozmova.

@@ -14,6 +14,13 @@ Dates are taken from the tagged commits.
 - VoiceOver label on the menu-bar status item matches the menu status line
 - Audio-only recordings capture the call app via Core Audio process taps (macOS 14.2+), using
   System Audio Recording Only instead of full screen permission; screen+audio still uses ScreenCaptureKit
+- Notify when a track lost audio during write/convert; harden quit during start; reload History off the main actor
+- Important-moment bookmarks (⌃⌥M) with transcript highlights and AI report attention
+- Export a call as Markdown, SRT, VTT or TXT from Actions
+- Optional on-device call report via Apple Foundation Models (macOS 26+); Ukrainian not yet supported by the model
+- Add extracted tasks to macOS Reminders (list “Rozmova”)
+- “Ask your calls” retrieval + optional model answer with source links
+- First-run setup wizard (permissions + 5-second level check)
 
 ## [0.15.0] — 2026-12-10
 

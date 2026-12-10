@@ -49,7 +49,9 @@ Core Audio (which processes hold the mic)
 | Post-call | `Pipeline`, `Transcriber`, `Parakeet`, `Groq`, `Voices`, `Transcript` |
 | Speaker memory | `People`, `VoiceBook` → `People/people.json` |
 | Library UI | `CallLibrary`, `Cabinet`, `CalendarView`, `Stats` / `Overview` |
-| Call report | `AIProvider`, `Claude`, `OpenAICompatible`, `Analyst` |
+| Call report | `AIProvider` (incl. Apple on-device), `Claude`, `OpenAICompatible`, `AppleOnDevice`, `Analyst` |
+| Bookmarks / export | `Bookmarks`, `CallExport`, `RemindersExport`, `AskCalls` |
+| First run | `FirstRunModel`, `FirstRunWindowController` |
 | Paths / prefs | `Layout`, `SessionMeta`, `Prefs`, `Migration`, `Cleanup` |
 | UI strings | `L10n`, `tr()`, `Labels` |
 
@@ -73,7 +75,9 @@ Parakeet already saturates the Neural Engine. Failures surface as user notificat
 
 - Default transcription: on-device (Parakeet).  
 - Optional Groq: audio chunks to Groq.  
-- Optional call report: **transcript text only** to the chosen AI provider.  
+- Optional call report: **transcript text only** to a cloud AI provider, or fully on-device with Apple Foundation Models.  
+- “Ask your calls”: retrieval stays local; only selected passages go to a cloud provider if chosen.  
+- Reminders: EventKit only, nothing leaves the Mac.  
 - See [SECURITY.md](../SECURITY.md).
 
 ## Tests

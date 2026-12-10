@@ -58,6 +58,12 @@ conversation on your Mac. Recordings and transcripts never leave it.
 - **Delete the recording, keep the stats.** "Delete recording" moves video and audio to the Trash,
   while the transcript, stats and participants stay and still count in the overview. Separate
   tracks are cleaned up after 2 weeks (configurable).
+- **Bookmark important moments** while recording (⌃⌥M): highlighted in the transcript and flagged for the report.
+- **Export** Markdown, SRT, VTT or TXT from Actions.
+- **On-this-Mac report** (Apple Foundation Models, macOS 26+) — no keys, no internet — or a cloud provider you choose.
+- **Tasks to Reminders** from the report / transcript.
+- **Ask your calls** — retrieve passages, then answer with sources.
+- **First-run wizard** for permissions and a short dual-level check.
 
 <div align="center">
 
