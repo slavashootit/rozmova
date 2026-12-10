@@ -7,7 +7,7 @@
 **Записує дзвінки з будь-якої програми на Маці й розшифровує їх прямо на ньому.**<br>
 Без бота в дзвінку, без лімітів на хвилини й без підписки.
 
-**[slavashootit.github.io/rozmova](https://slavashootit.github.io/rozmova/)**
+**[slavashootit.github.io/rozmova](https://slavashootit.github.io/rozmova/)** · [English](README.en.md)
 
 [![Завантажити](https://img.shields.io/github/v/release/slavashootit/rozmova?label=%D0%97%D0%B0%D0%B2%D0%B0%D0%BD%D1%82%D0%B0%D0%B6%D0%B8%D1%82%D0%B8&style=for-the-badge&color=14a37d)](https://github.com/slavashootit/rozmova/releases/latest)
 
