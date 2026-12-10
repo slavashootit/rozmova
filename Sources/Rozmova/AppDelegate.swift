@@ -506,7 +506,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             add(to: menu, title, #selector(openUpdate))
         }
-        if Prefs.engine == .groq, Groq.apiKey() == nil {
+        if Prefs.engine == .groq, !Groq.hasKey {
             add(to: menu, tr("⚠︎ Немає ключа Groq — відкрити налаштування", "⚠︎ No Groq key. Open Settings"), #selector(openSettings))
         }
         // The shortcut is shown next to what it does; it works system-wide through HotKey.

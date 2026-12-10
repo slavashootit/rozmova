@@ -8,6 +8,11 @@ enum Groq {
     private static let endpoint = URL(string: "https://api.groq.com/openai/v1/audio/transcriptions")!
     private static let chunkSeconds = 300.0
 
+    /// Without reading the key, so the menu can ask on the main thread.
+    static var hasKey: Bool {
+        Keychain.exists(Keychain.groqKey) || ProcessInfo.processInfo.environment["GROQ_API_KEY"] != nil
+    }
+
     static func apiKey() -> String? {
         if let key = Keychain.get(Keychain.groqKey), !key.isEmpty { return key }
         return ProcessInfo.processInfo.environment["GROQ_API_KEY"]

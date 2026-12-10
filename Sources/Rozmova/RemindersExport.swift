@@ -167,7 +167,8 @@ enum RemindersExport {
             case .custom: base = Prefs.aiBaseURL
             default: base = ""
             }
-            let service = OpenAICompatible.Service(name: provider.name, baseURL: base, key: provider.apiKey(),
+            let key = await Task.detached { provider.apiKey() }.value
+            let service = OpenAICompatible.Service(name: provider.name, baseURL: base, key: key,
                                                    model: provider.model, includeUsage: provider != .custom)
             raw = try await OpenAICompatible.complete(service, system: "Return JSON only.", user: prompt).text
         }

@@ -77,13 +77,21 @@ enum AIProvider: String, CaseIterable, Identifiable {
         return self == .anthropic ? ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] : nil
     }
 
+    /// A key is saved (or given in the environment). Never reads the key itself, so it is safe
+    /// to ask from the main thread.
+    var hasKey: Bool {
+        if self == .apple { return false }
+        if Keychain.exists(keychainAccount) { return true }
+        return self == .anthropic && ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] != nil
+    }
+
     /// Enough is set up to ask for a report. A custom server may work without a key.
     var isReady: Bool {
         if let previewReady = Self.previewReady { return previewReady }
         switch self {
         case .apple: return AppleOnDevice.isReady
         case .custom: return OpenAICompatible.endpoint(Prefs.aiBaseURL) != nil && !model.isEmpty
-        default: return apiKey() != nil
+        default: return hasKey
         }
     }
 

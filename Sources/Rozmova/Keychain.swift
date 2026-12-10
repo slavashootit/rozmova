@@ -20,6 +20,16 @@ enum Keychain {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Whether a key is saved. Asks for attributes only: reading the secret can raise a macOS
+    /// password window, and the call that raises it blocks its thread until someone answers.
+    static func exists(_ account: String) -> Bool {
+        var query = baseQuery(account)
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        return SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess
+    }
+
     /// Empty or nil removes the item.
     static func set(_ value: String?, for account: String) {
         SecItemDelete(baseQuery(account) as CFDictionary)
