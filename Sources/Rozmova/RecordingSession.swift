@@ -82,14 +82,26 @@ final class RecordingSession {
             self.mic = mic
             let peakBox = mic.peakBox
             tap.micPeakProvider = { peakBox.current() }
-            do {
-                try await tap.start()
-            } catch {
+            self.processTap = tap
+            // The first time, macOS asks for permission and the tap does not return until the
+            // person answers. The recording must not wait: it has to be stoppable meanwhile.
+            let starting = Task { try await tap.start() }
+            switch await Deadline.run(seconds: 3, starting) {
+            case .success:
+                break
+            case .failure(let error):
                 mic.stop()
                 self.mic = nil
+                self.processTap = nil
                 throw error
+            case nil:
+                onSystemCaptureFailure?(ProcessTapError.waitingForPermission)
+                Task { @MainActor [weak self] in
+                    if case .failure(let error) = await starting.result {
+                        self?.onSystemCaptureFailure?(error)
+                    }
+                }
             }
-            self.processTap = tap
             meta.systemAudioCapture = tap.currentPath.rawValue
         } else {
             let system = SystemCapture(audio: systemWriter, screen: meta.hasScreen ? layout : nil, origin: origin,

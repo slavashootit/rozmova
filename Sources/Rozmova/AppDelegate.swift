@@ -165,9 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.session = nil
             self.startingSession = nil
             if let session {
-                let finished = await Self.withTimeout(seconds: 8) {
-                    _ = await session.stop()
-                }
+                let stopping = Task { _ = await session.stop() }
+                let finished = await Deadline.run(seconds: 8, stopping) != nil
                 if !finished {
                     Log.info("session.stop timed out on quit")
                 }
@@ -180,22 +179,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Runs `work` and returns false if it does not finish within `seconds`.
-    private static func withTimeout(seconds: Double, work: @escaping @MainActor () async -> Void) async -> Bool {
-        await withTaskGroup(of: Bool.self) { group in
-            group.addTask { @MainActor in
-                await work()
-                return true
-            }
-            group.addTask {
-                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                return false
-            }
-            let first = await group.next() ?? false
-            group.cancelAll()
-            return first
-        }
-    }
-
     // MARK: - Calls
 
     private func callStarted(_ call: CallApp) {
@@ -247,6 +230,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         newSession.onSystemCaptureFailure = { [weak self] error in
+            if case ProcessTapError.waitingForPermission = error {
+                self?.notifier.post(title: tr("Дозволь запис системного звуку", "Allow system audio recording"),
+                                    body: error.localizedDescription)
+                return
+            }
             if case ProcessTapError.otherSideSilent = error {
                 self?.notifier.post(title: tr("Не чути співрозмовника", "Can't hear the other side"),
                                     body: error.localizedDescription)

@@ -12,6 +12,7 @@ enum ProcessTapError: LocalizedError {
     case noOutputDevice
     case permissionDenied
     case otherSideSilent
+    case waitingForPermission
 
     var errorDescription: String? {
         switch self {
@@ -37,6 +38,14 @@ enum ProcessTapError: LocalizedError {
                 No permission to record system audio. System Settings → Privacy & Security → \
                 Screen & System Audio Recording → enable Rozmova under System Audio Recording Only, \
                 then restart the app.
+                """)
+        case .waitingForPermission:
+            return tr("""
+                macOS чекає на дозвіл записувати системний звук. Натисни «Дозволити» в системному вікні, \
+                інакше співрозмовника не буде чути в записі. Мікрофон уже пишеться.
+                """, """
+                macOS is waiting for permission to record system audio. Click “Allow” in the system \
+                window, or the other side won't be recorded. Your microphone is already recording.
                 """)
         case .otherSideSilent:
             return tr("""
@@ -122,6 +131,12 @@ final class ProcessTapCapture: @unchecked Sendable {
             controlQueue.async {
                 do {
                     try self.startLocked(preferScoped: true)
+                    // Stopped while the permission window was up: nothing to watch.
+                    guard !self.stopped else {
+                        self.teardownLocked()
+                        cont.resume()
+                        return
+                    }
                     self.started = true
                     self.scheduleFallbackWatch()
                     self.scheduleProcessRefresh()
@@ -135,10 +150,19 @@ final class ProcessTapCapture: @unchecked Sendable {
         }
     }
 
-    func stop() async {
+    /// Stops writing at once. Taking the tap down may hang while macOS shows a permission window,
+    /// so the caller waits for it only briefly.
+    @MainActor func stop() async {
+        stopped = true
+        let teardown = Task { await self.shutDown() }
+        if await Deadline.run(seconds: 2, teardown) == nil {
+            Log.info("Process tap is still busy; leaving it to finish on its own")
+        }
+    }
+
+    private func shutDown() async {
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             controlQueue.async {
-                self.stopped = true
                 self.fallbackTimer?.cancel()
                 self.refreshTimer?.cancel()
                 self.fallbackTimer = nil
