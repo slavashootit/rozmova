@@ -719,7 +719,7 @@ private struct BookmarkList: View {
                     }
                 }
             }
-            .frame(maxHeight: rows.count > 4 ? 148 : nil)
+            .frame(maxHeight: rows.count > 3 ? 116 : nil)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
