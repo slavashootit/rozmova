@@ -35,7 +35,7 @@ enum CallExport {
         }
     }
 
-    /// Soft wrap for subtitle lines: max ~42 chars, up to 2 lines.
+    /// Soft wrap for subtitle lines: max ~42 chars, up to 2 lines per cue.
     static let subtitleLineLimit = 42
     static let subtitleMaxLines = 2
 
@@ -95,10 +95,19 @@ enum CallExport {
         var lines = ["WEBVTT", ""]
         for cue in subtitleCues(turns: turns, nameOf: nameOf) {
             lines.append("\(vttTime(cue.start)) --> \(vttTime(cue.end))")
-            lines.append(cue.text)
+            lines.append(escapeVTT(cue.text))
             lines.append("")
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// Escape cue payload for WebVTT (not timestamps). Replace `-->` before `&`/`</>` so it stays intact.
+    static func escapeVTT(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "-->", with: "→")
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
     }
 
     struct Cue: Equatable {
@@ -107,61 +116,71 @@ enum CallExport {
         var text: String
     }
 
+    /// One turn may become several cues (≤2×42). Times split by text length; end clamped to next turn.
     static func subtitleCues(turns: [Segment], nameOf: (String) -> String) -> [Cue] {
-        turns.compactMap { turn -> Cue? in
-            let body = wrapSubtitle("\(nameOf(turn.speaker)): \(turn.text)")
-            guard !body.isEmpty else { return nil }
-            let end = max(turn.end, turn.start + 1.0)
-            return Cue(start: turn.start, end: end, text: body)
+        var cues: [Cue] = []
+        for (index, turn) in turns.enumerated() {
+            let body = "\(nameOf(turn.speaker)): \(turn.text)"
+            let blocks = cueTexts(from: body)
+            guard !blocks.isEmpty else { continue }
+            let nextStart = index + 1 < turns.count ? turns[index + 1].start : .infinity
+            let turnEnd = min(max(turn.end, turn.start + 0.5), nextStart)
+            let span = max(turnEnd - turn.start, 0.5)
+            let weights = blocks.map { Double(max($0.replacingOccurrences(of: "\n", with: "").count, 1)) }
+            let totalWeight = weights.reduce(0, +)
+            var cursor = turn.start
+            for (blockIndex, block) in blocks.enumerated() {
+                let share = weights[blockIndex] / totalWeight
+                var end = blockIndex == blocks.count - 1 ? turnEnd : cursor + span * share
+                end = min(end, nextStart)
+                if end <= cursor {
+                    end = min(cursor + 0.2, nextStart > cursor ? nextStart : cursor + 0.2)
+                }
+                cues.append(Cue(start: cursor, end: end, text: block))
+                cursor = end
+            }
         }
+        return cues
     }
 
-    /// Split into at most two lines of ~42 characters on word boundaries.
-    static func wrapSubtitle(_ text: String) -> String {
+    /// Pack words into cue payloads of at most two 42-char lines. Never drops words.
+    static func cueTexts(from text: String) -> [String] {
         let words = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-        guard !words.isEmpty else { return "" }
+        guard !words.isEmpty else { return [] }
+        var cues: [String] = []
         var lines: [String] = []
         var current = ""
-        var index = 0
-        while index < words.count {
-            let word = words[index]
-            let candidate = current.isEmpty ? word : current + " " + word
-            if candidate.count <= subtitleLineLimit || current.isEmpty {
+        for word in words {
+            let piece = word.count > subtitleLineLimit ? String(word.prefix(subtitleLineLimit)) : word
+            let candidate = current.isEmpty ? piece : current + " " + piece
+            if candidate.count <= subtitleLineLimit {
                 current = candidate
-                index += 1
                 continue
             }
-            lines.append(current)
-            current = ""
+            if !current.isEmpty {
+                lines.append(current)
+                current = piece
+            } else {
+                lines.append(piece)
+                current = ""
+            }
             if lines.count == subtitleMaxLines {
-                break
+                cues.append(lines.joined(separator: "\n"))
+                lines = []
             }
         }
         if !current.isEmpty {
-            if lines.count < subtitleMaxLines {
-                lines.append(current)
-            } else {
-                var last = lines.removeLast()
-                last = (last + " " + current).trimmingCharacters(in: .whitespaces)
-                lines.append(truncate(last))
-            }
+            lines.append(current)
         }
-        if index < words.count {
-            let rest = words[index...].joined(separator: " ")
-            if lines.count < subtitleMaxLines {
-                lines.append(truncate(rest))
-            } else {
-                var last = lines.removeLast()
-                last = (last + " " + rest).trimmingCharacters(in: .whitespaces)
-                lines.append(truncate(last))
-            }
+        if !lines.isEmpty {
+            cues.append(lines.joined(separator: "\n"))
         }
-        return lines.map(truncate).joined(separator: "\n")
+        return cues
     }
 
-    private static func truncate(_ line: String) -> String {
-        guard line.count > subtitleLineLimit else { return line }
-        return String(line.prefix(subtitleLineLimit - 1)) + "…"
+    /// Legacy single-block wrap used by older tests: first cue only (prefer `cueTexts`).
+    static func wrapSubtitle(_ text: String) -> String {
+        cueTexts(from: text).first ?? ""
     }
 
     static func srtTime(_ seconds: Double) -> String {

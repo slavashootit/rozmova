@@ -57,6 +57,8 @@ public enum LogicSuite {
         check("bookmarks.turnIndex", bookmarksTurnIndex)
         check("bookmarks.promptBlock", bookmarksPromptBlock)
         check("export.wrapSubtitle", exportWrapSubtitle)
+        check("export.longTurnCues", exportLongTurnCues)
+        check("export.vttEscape", exportVttEscape)
         check("export.srtVttTimes", exportSrtVttTimes)
         check("export.markdown", exportMarkdown)
         check("apple.chunk", appleChunk)
@@ -546,13 +548,49 @@ public enum LogicSuite {
     private static func exportWrapSubtitle() throws {
         let short = CallExport.wrapSubtitle("Hello world")
         try expect(!short.contains("\n") || short.split(separator: "\n").count <= 2, "at most 2 lines")
-        let long = String(repeating: "word ", count: 30)
-        let wrapped = CallExport.wrapSubtitle(long)
-        let lines = wrapped.split(separator: "\n")
-        try expect(lines.count <= 2, "max 2 lines, got \(lines.count)")
-        for line in lines {
-            try expect(line.count <= CallExport.subtitleLineLimit, "line too long: \(line.count)")
+        let blocks = CallExport.cueTexts(from: String(repeating: "word ", count: 40))
+        try expect(blocks.count >= 2, "long text → several cues")
+        for block in blocks {
+            let lines = block.split(separator: "\n", omittingEmptySubsequences: false)
+            try expect(lines.count <= 2, "max 2 lines per cue")
+            for line in lines {
+                try expect(line.count <= CallExport.subtitleLineLimit, "line too long: \(line.count)")
+            }
         }
+    }
+
+    private static func exportLongTurnCues() throws {
+        let words = (0..<80).map { "слово\($0)" }.joined(separator: " ")
+        let turns = [
+            Segment(start: 0, end: 20, speaker: "Я", text: words),
+            Segment(start: 20, end: 25, speaker: "Співрозмовник 1", text: "коротко"),
+        ]
+        let cues = CallExport.subtitleCues(turns: turns, nameOf: { $0 })
+        try expect(cues.count > 1, "long turn splits")
+        let joined = cues.map { $0.text.replacingOccurrences(of: "\n", with: " ") }.joined(separator: " ")
+        for token in ["слово0", "слово40", "слово79"] {
+            try expect(joined.contains(token), "lost \(token)")
+        }
+        for i in 0..<cues.count {
+            try expect(cues[i].end > cues[i].start, "positive duration at \(i)")
+            if i + 1 < cues.count {
+                try expect(cues[i].end <= cues[i + 1].start + 0.001, "overlap at \(i)")
+            }
+        }
+        try expect(cues.last!.end <= 25 + 0.001, "clamped before/at next content end")
+        // First turn cues must not spill into the next turn's start.
+        let firstTurnCues = cues.filter { $0.start < 20 }
+        try expect(firstTurnCues.allSatisfy { $0.end <= 20 + 0.001 }, "first turn clamped to 20")
+    }
+
+    private static func exportVttEscape() throws {
+        try expectEqual(CallExport.escapeVTT("a & b <c> --> d"), "a &amp; b &lt;c&gt; → d")
+        let vtt = CallExport.vtt(
+            turns: [Segment(start: 0, end: 2, speaker: "Я", text: "A & B --> C")],
+            nameOf: { $0 }
+        )
+        try expect(vtt.contains("&amp;"), "escaped amp in body")
+        try expect(!vtt.contains("B --> C"), "arrow must not appear as --> in cue text")
     }
 
     private static func exportSrtVttTimes() throws {

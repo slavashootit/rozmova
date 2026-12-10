@@ -92,6 +92,19 @@ final class ProcessTapCapture: @unchecked Sendable {
 
     var currentPath: SystemAudioCapturePath { path }
 
+    /// Live peak for meters (first-run wizard, diagnostics). Thread-safe.
+    var latestPeak: Float {
+        peakLock.lock()
+        defer { peakLock.unlock() }
+        return tapPeak
+    }
+
+    func resetPeakMeter() {
+        peakLock.lock()
+        tapPeak = 0
+        peakLock.unlock()
+    }
+
     static var isAvailable: Bool {
         if #available(macOS 14.2, *) { return true }
         return false
