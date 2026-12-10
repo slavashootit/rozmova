@@ -890,8 +890,13 @@ private struct TranscriptView: View {
                 .task(id: player.reveal) {
                     guard let seconds = player.reveal,
                           let index = Bookmarks.turnIndex(at: seconds, in: call.turns) else { return }
-                    try? await Task.sleep(for: .milliseconds(300))
-                    withAnimation { proxy.scrollTo(index, anchor: .center) }
+                    // The page is still being laid out (the player loads above the list), and a lazy
+                    // list ignores a scroll that comes too early: try again once it has settled.
+                    for delay in [150, 500, 1100] {
+                        try? await Task.sleep(for: .milliseconds(delay))
+                        guard !Task.isCancelled else { return }
+                        proxy.scrollTo(index, anchor: .center)
+                    }
                     player.reveal = nil
                 }
                 // Opened from a search: straight to the first match, player cued there.
