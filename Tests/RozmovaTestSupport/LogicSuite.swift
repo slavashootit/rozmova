@@ -36,6 +36,8 @@ public enum LogicSuite {
         check("people.carryOver", peopleCarryOver)
         check("people.assignRecognize", peopleAssignRecognize)
         check("people.forget", peopleForget)
+        check("people.forgetKeepsUnrelated", peopleForgetKeepsUnrelated)
+        check("groq.noKeyHint", groqNoKeyHint)
         check("migration.move", migrationMove)
         check("ai.endpoint", aiEndpoint)
         check("ai.userMessage", aiUserMessage)
@@ -257,6 +259,24 @@ public enum LogicSuite {
             try expect(People.load().first { $0.name == "Оля" } == nil, "Оля sample should be gone")
             try expect(!People.mine().isEmpty, "my sample should remain")
         }
+    }
+
+    /// Same path CallLibrary.deleteCall uses: forgetting one call must not wipe another.
+    private static func peopleForgetKeepsUnrelated() throws {
+        try withDemoHome { _ in
+            People.assign(call: "Call_keep", label: "Співрозмовник 1", print: [0, 1, 0], seconds: 40, name: "Оля")
+            People.assign(call: "Call_drop", label: "Співрозмовник 1", print: [1, 0, 0], seconds: 40, name: "Оля")
+            People.forget(call: "Call_drop")
+            let person = People.load().first { $0.name == "Оля" }
+            try expectEqual(person?.samples.count, 1)
+            try expectEqual(person?.samples.first?.call, "Call_keep")
+        }
+    }
+
+    private static func groqNoKeyHint() throws {
+        let text = GroqError.noKey.localizedDescription
+        try expect(text.contains("Налаштування") || text.contains("Settings"), "points to Settings: \(text)")
+        try expect(!text.contains("меню") && !text.contains("menu →"), "old menu hint: \(text)")
     }
 
     // MARK: - Migration

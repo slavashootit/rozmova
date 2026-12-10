@@ -243,6 +243,9 @@ final class CallLibrary: ObservableObject {
         let layout = calls[index].layout
         trashMedia(layout)
         trash(layout.history)
+        // Drop voice samples that pointed at this call (History is gone).
+        People.forget(call: id)
+        people = People.load()
         calls.remove(at: index)
         if selection == id {
             selection = Self.overviewID
