@@ -496,13 +496,13 @@ private struct CallDetail: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             header
             if !call.pieces.isEmpty {
                 TalkStrip(call: call, player: player, canSeek: media != nil)
             }
             if let marks = call.meta.bookmarks, !marks.isEmpty {
-                BookmarkList(marks: marks, player: player, canSeek: media != nil)
+                BookmarkList(call: call, player: player, canSeek: media != nil)
             }
             if let media {
                 PlayerView(player: player.player)
@@ -529,14 +529,18 @@ private struct CallDetail: View {
             .labelsHidden()
             .frame(maxWidth: 520)
 
-            switch player.tab {
-            case .transcript: TranscriptView(call: call, player: player, query: library.query)
-            case .analysis: AnalysisView(call: call)
-            case .stats: StatsView(call: call)
-            case .people: PeopleView(call: call, library: library, player: player)
+            Group {
+                switch player.tab {
+                case .transcript: TranscriptView(call: call, player: player, query: library.query)
+                case .analysis: AnalysisView(call: call)
+                case .stats: StatsView(call: call)
+                case .people: PeopleView(call: call, library: library, player: player)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task(id: call.id) {
             player.load(media?.url)
         }
@@ -564,11 +568,15 @@ private struct CallDetail: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 14) {
-            AppBadge(app: call.meta.app, size: 46)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(call.title).font(.title2.weight(.semibold)).lineLimit(2)
-                HStack(spacing: 6) {
+        HStack(alignment: .top, spacing: 14) {
+            AppBadge(app: call.meta.app, size: 44)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(call.title)
+                    .font(.title2.weight(.semibold))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                FlowRow(spacing: 6) {
                     Chip(icon: "calendar", text: Format.day(call.meta.started))
                     Chip(icon: "clock", text: Format.timeRange(call.meta.started, call.meta.duration))
                     Chip(icon: "timer", text: Format.minutes(call.meta.duration))
@@ -585,6 +593,7 @@ private struct CallDetail: View {
                         }
                         .buttonStyle(.plain)
                         .help(call.speakers.map { call.name(of: $0) }.joined(separator: ", "))
+                        .accessibilityLabel(tr("Учасники", "Participants"))
                     }
                     if let calendar = call.meta.event?.calendar {
                         Chip(icon: "calendar.badge.checkmark", text: calendar)
@@ -592,7 +601,7 @@ private struct CallDetail: View {
                     }
                 }
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
             Menu {
                 if media != nil {
                     Button(tr("Відео й аудіо у Finder", "Video and Audio in Finder")) { NSWorkspace.shared.open(call.layout.mediaFolder) }
@@ -684,47 +693,115 @@ private struct Turn: Identifiable {
 }
 
 private struct BookmarkList: View {
-    let marks: [Double]
+    let call: CallRecord
     @ObservedObject var player: PlayerModel
     let canSeek: Bool
 
+    private var clusters: [Bookmarks.Cluster] {
+        Bookmarks.clusters(marks: call.meta.bookmarks ?? [], turns: call.turns) { call.name(of: $0) }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(tr("Важливі моменти", "Important moments"), systemImage: "bookmark.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.orange)
-            FlowMarks(marks: marks) { mark in
-                Button {
-                    guard canSeek else { return }
-                    player.play(from: mark)
-                } label: {
-                    Text(Timecode.string(mark))
-                        .font(.caption.monospacedDigit().weight(.medium))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.orange.opacity(0.15), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .help(tr("Слухати з позначки", "Play from bookmark"))
+        let rows = clusters
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "bookmark.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                Text(tr("Важливі моменти", "Important moments"))
+                    .font(.subheadline.weight(.semibold))
             }
+            .accessibilityElement(children: .combine)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, cluster in
+                        clusterRow(cluster)
+                    }
+                }
+            }
+            .frame(maxHeight: rows.count > 4 ? 148 : nil)
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.orange.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+        .modifier(Surface(radius: 12))
+    }
+
+    private func span(_ cluster: Bookmarks.Cluster) -> String {
+        let start = Timecode.short(cluster.start)
+        guard cluster.marks.count > 1, cluster.end - cluster.start >= 1 else { return start }
+        return "\(start)–\(Timecode.short(cluster.end))"
+    }
+
+    private func clusterRow(_ cluster: Bookmarks.Cluster) -> some View {
+        Button {
+            guard canSeek else { return }
+            player.play(from: cluster.start)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(span(cluster))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 96, alignment: .leading)
+                VStack(alignment: .leading, spacing: 1) {
+                    if !cluster.speaker.isEmpty {
+                        Text(cluster.speaker).font(.caption.weight(.semibold)).lineLimit(1)
+                    }
+                    if !cluster.preview.isEmpty {
+                        Text(cluster.preview).font(.callout).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("Слухати з \(span(cluster)), \(cluster.speaker): \(cluster.preview)",
+                               "Play from \(span(cluster)), \(cluster.speaker): \(cluster.preview)"))
     }
 }
 
-/// Wrapping chips for bookmarks (several lines when needed).
-private struct FlowMarks<Content: View>: View {
-    let marks: [Double]
-    @ViewBuilder let content: (Double) -> Content
+/// Chips that wrap onto the next line instead of running off a narrow window.
+private struct FlowRow: SwiftUI.Layout {
+    var spacing: CGFloat = 6
 
-    var body: some View {
-        // LazyVGrid wraps; fixed flexible columns keep chips from overflowing the call header.
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], alignment: .leading, spacing: 8) {
-            ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
-                content(mark)
+    func sizeThatFits(proposal: ProposedViewSize, subviews: SwiftUI.Layout.Subviews, cache: inout ()) -> CGSize {
+        let limit = proposal.width ?? .greatestFiniteMagnitude
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var row: CGFloat = 0
+        var used: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + spacing + size.width > limit {
+                y += row + spacing
+                x = 0
+                row = 0
             }
+            if x > 0 { x += spacing }
+            x += size.width
+            row = max(row, size.height)
+            used = max(used, x)
+        }
+        let width = limit == .greatestFiniteMagnitude ? used : min(used, limit)
+        return CGSize(width: width, height: y + row)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: SwiftUI.Layout.Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var row: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + spacing + size.width > bounds.maxX {
+                y += row + spacing
+                x = bounds.minX
+                row = 0
+            }
+            if x > bounds.minX { x += spacing }
+            subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: size.width, height: size.height))
+            x += size.width
+            row = max(row, size.height)
         }
     }
 }
@@ -760,34 +837,41 @@ private struct TranscriptView: View {
                             let marked = bookmarked.contains(item.id)
                             HStack(alignment: .top, spacing: 12) {
                                 Avatar(name: name, color: color, size: 30)
-                                VStack(alignment: .leading, spacing: 3) {
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 8) {
+                                        Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(color)
                                         if marked {
                                             Image(systemName: "bookmark.fill")
-                                                .font(.caption)
+                                                .font(.caption2)
                                                 .foregroundStyle(.orange)
-                                                .help(tr("Позначений момент", "Bookmarked moment"))
+                                                .accessibilityLabel(tr("Позначений момент", "Bookmarked moment"))
                                         }
-                                        Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(color)
+                                        Spacer(minLength: 8)
                                         Button {
                                             player.play(from: turn.start)
                                         } label: {
-                                            Label(Timecode.string(turn.start), systemImage: "play.fill")
+                                            Text(Timecode.short(turn.start))
                                                 .font(.caption.monospacedDigit())
                                         }
                                         .buttonStyle(.plain)
                                         .foregroundStyle(.secondary)
-                                        .help(tr("Слухати з цього місця", "Play from here"))
+                                        .accessibilityLabel(tr("Слухати з \(Timecode.string(turn.start))",
+                                                               "Play from \(Timecode.string(turn.start))"))
                                     }
                                     Text(Self.highlight(turn.text, needle))
                                         .textSelection(.enabled)
-                                        .lineSpacing(2)
-                                        .frame(maxWidth: 760, alignment: .leading)
+                                        .lineSpacing(4)
+                                        .frame(maxWidth: 680, alignment: .leading)
                                 }
                             }
-                            .padding(marked ? 8 : 0)
-                            .background(marked ? Color.orange.opacity(0.08) : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 8))
+                            .padding(.vertical, 2)
+                            .padding(.leading, marked ? 10 : 0)
+                            .overlay(alignment: .leading) {
+                                if marked {
+                                    Capsule().fill(Color.orange).frame(width: 3).padding(.vertical, 6)
+                                }
+                            }
                             .id(item.id)
                         }
                     }
@@ -1461,9 +1545,27 @@ private struct MarkdownBlocks: View {
                 inline(String(trimmed.dropFirst(2)))
             }
             .padding(.leading, indent)
+        } else if let item = Self.numberedItem(trimmed) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(item.0)
+                    .font(.body.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, alignment: .trailing)
+                inline(item.1)
+            }
+            .padding(.leading, indent)
         } else {
             inline(trimmed).padding(.leading, indent)
         }
+    }
+
+    private static func numberedItem(_ trimmed: String) -> (String, String)? {
+        guard let dot = trimmed.firstIndex(of: ".") else { return nil }
+        let label = trimmed[..<dot]
+        guard !label.isEmpty, label.allSatisfy(\.isNumber), label.count <= 3 else { return nil }
+        let rest = trimmed[trimmed.index(after: dot)...].trimmingCharacters(in: .whitespaces)
+        guard !rest.isEmpty else { return nil }
+        return (String(label), rest)
     }
 
     private func inline(_ string: String) -> Text {
@@ -1494,12 +1596,19 @@ private struct RemindersSheet: View {
             } else {
                 List {
                     ForEach($library.reminderTasks) { $task in
-                        HStack(alignment: .top) {
-                            Toggle("", isOn: $task.included).labelsHidden()
-                            VStack(alignment: .leading, spacing: 4) {
-                                TextField(tr("Хто", "Who"), text: $task.who)
-                                TextField(tr("Що зробити", "What"), text: $task.what)
-                                HStack {
+                        HStack(alignment: .top, spacing: 10) {
+                            Toggle(tr("Додати цю задачу", "Include this task"), isOn: $task.included)
+                                .labelsHidden()
+                                .accessibilityLabel(tr("Додати: \($task.wrappedValue.what)",
+                                                       "Include: \($task.wrappedValue.what)"))
+                            VStack(alignment: .leading, spacing: 6) {
+                                TextField(tr("Що зробити", "What to do"), text: $task.what)
+                                    .font(.body)
+                                HStack(alignment: .center, spacing: 8) {
+                                    TextField(tr("Хто", "Who"), text: $task.who)
+                                        .font(.callout)
+                                        .frame(maxWidth: 200)
+                                    Spacer(minLength: 4)
                                     Toggle(tr("Дедлайн", "Due date"), isOn: Binding(
                                         get: { $task.wrappedValue.due != nil },
                                         set: { on in
@@ -1511,24 +1620,32 @@ private struct RemindersSheet: View {
                                         }
                                     ))
                                     .toggleStyle(.checkbox)
+                                    .controlSize(.small)
                                     if $task.wrappedValue.due != nil {
-                                        DatePicker("", selection: Binding(
+                                        DatePicker(tr("Дата", "Date"), selection: Binding(
                                             get: { $task.wrappedValue.due ?? Date() },
                                             set: { $task.wrappedValue.due = $0 }
                                         ), displayedComponents: .date)
                                         .labelsHidden()
+                                        .accessibilityLabel(tr("Дата", "Date"))
                                     }
                                 }
                             }
                         }
+                        .padding(.vertical, 2)
                     }
                 }
-                .frame(minHeight: 220)
-                Button(tr("+ Додати рядок", "+ Add row")) { library.addBlankReminderTask() }
-                    .buttonStyle(.borderless)
+                .frame(minHeight: 240)
+                Button { library.addBlankReminderTask() } label: {
+                    Label(tr("Додати рядок", "Add row"), systemImage: "plus")
+                }
+                .buttonStyle(.borderless)
             }
             if !library.reminderNote.isEmpty {
-                Text(library.reminderNote).font(.caption).foregroundStyle(.orange)
+                Text(library.reminderNote)
+                    .font(.callout)
+                    .foregroundStyle(library.reminderNoteWarns ? Color.orange : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button(tr("Скасувати", "Cancel")) { library.remindersOpen = false }

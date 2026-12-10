@@ -137,6 +137,8 @@ final class CallLibrary: ObservableObject {
     @Published var reminderListID: String = ""
     @Published var reminderBusy = false
     @Published var reminderNote = ""
+    /// False for a hint, true when something failed.
+    @Published var reminderNoteWarns = false
 
     var shortCalls: [CallRecord] { calls.filter(\.isShort) }
 
@@ -175,6 +177,7 @@ final class CallLibrary: ObservableObject {
         reminderTasks = tasks
         reminderBusy = false
         reminderNote = ""
+        reminderNoteWarns = false
         remindersOpen = true
     }
 
@@ -206,6 +209,7 @@ final class CallLibrary: ObservableObject {
         remindersOpen = true
         reminderBusy = true
         reminderNote = ""
+        reminderNoteWarns = false
         reminderTasks = []
         reminderListID = ""
         let callCopy = call
@@ -215,6 +219,7 @@ final class CallLibrary: ObservableObject {
                 await MainActor.run {
                     self.reminderBusy = false
                     self.reminderNote = tr("Немає доступу до Нагадувань.", "No access to Reminders.")
+                    self.reminderNoteWarns = true
                 }
                 return
             }
@@ -231,8 +236,9 @@ final class CallLibrary: ObservableObject {
                         : tasks
                     self.reminderBusy = false
                     if tasks.isEmpty {
-                        self.reminderNote = tr("Автоматично задач не знайдено — допиши рядок нижче або натисни «+».",
-                                               "No tasks were extracted — fill in the row below or tap “+”.")
+                        self.reminderNote = tr("Автоматично задач не знайдено — допиши рядок нижче або натисни «Додати рядок».",
+                                               "No tasks were extracted — fill in the row below or press “Add row”.")
+                        self.reminderNoteWarns = false
                     }
                 }
             } catch {
@@ -240,6 +246,7 @@ final class CallLibrary: ObservableObject {
                     self.reminderTasks = [CallTaskDraft(who: "", what: "", due: nil)]
                     self.reminderBusy = false
                     self.reminderNote = error.localizedDescription
+                    self.reminderNoteWarns = true
                 }
             }
         }
@@ -255,6 +262,7 @@ final class CallLibrary: ObservableObject {
         let date = call.meta.started
         reminderBusy = true
         reminderNote = ""
+        reminderNoteWarns = false
         Task.detached(priority: .userInitiated) {
             do {
                 let list = try RemindersExport.defaultList()
@@ -268,6 +276,7 @@ final class CallLibrary: ObservableObject {
             } catch {
                 await MainActor.run {
                     self.reminderNote = error.localizedDescription
+                    self.reminderNoteWarns = true
                     self.reminderBusy = false
                 }
             }

@@ -243,9 +243,30 @@ private struct FirstRunView: View {
     var onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                ForEach(1...5, id: \.self) { index in
+                    Capsule()
+                        .fill(index == stepNumber ? Theme.accent : Color.primary.opacity(index < stepNumber ? 0.4 : 0.15))
+                        .frame(width: index == stepNumber ? 18 : 8, height: 8)
+                }
+            }
+            .accessibilityHidden(true)
+            .padding(.bottom, 18)
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.accent))
+                    .accessibilityHidden(true)
+                Text(tr("Крок \(stepNumber) з 5", "Step \(stepNumber) of 5"))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.bottom, 16)
             content
-            Spacer(minLength: 0)
+            Spacer(minLength: 12)
             HStack {
                 Button(tr("Пропустити", "Skip")) {
                     model.skip()
@@ -306,8 +327,29 @@ private struct FirstRunView: View {
         }
     }
 
+    private var stepNumber: Int {
+        switch model.step {
+        case .welcome: return 1
+        case .microphone: return 2
+        case .systemAudio: return 3
+        case .notifications: return 4
+        case .test, .done: return 5
+        }
+    }
+
+    private var symbol: String {
+        switch model.step {
+        case .welcome: return "waveform"
+        case .microphone: return "mic.fill"
+        case .systemAudio: return "speaker.wave.2.fill"
+        case .notifications: return "bell.fill"
+        case .test: return "ear"
+        case .done: return "checkmark"
+        }
+    }
+
     private func title(_ text: String) -> some View {
-        Text(text).font(.title2.weight(.semibold))
+        Text(text).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
     }
 
     private func meter(_ label: String, level: CGFloat, ok: Bool) -> some View {
@@ -316,12 +358,15 @@ private struct FirstRunView: View {
             GeometryReader { box in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.primary.opacity(0.08))
-                    Capsule().fill(ok ? Color.green : Color.accentColor)
+                    Capsule().fill(ok ? Color.green : Theme.accent)
                         .frame(width: max(4, box.size.width * level))
                 }
             }
             .frame(height: 10)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(tr(ok ? "чутно" : "тихо", ok ? "audible" : "quiet"))
     }
 
     @ViewBuilder

@@ -5,6 +5,8 @@ Dates are taken from the tagged commits.
 
 ## [Unreleased]
 
+- My Calls: the answer sits in a reading column, citations are numbers that point at the source, and a follow-up can be asked from that page
+- Bookmarks that are close in time share one row with the words said there; the transcript scrolls under the call header
 - Test suite (`LogicSuite`) and `RozmovaCore` library extract for contributors
 - Forget voice samples when a call is fully deleted
 - Notify when the microphone fails to restart mid-call
