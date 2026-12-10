@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let updates = Updater(.init(repo: "slavashootit/rozmova", bundleID: "com.slava.rozmova",
                                         assetSuffix: ".dmg", preferredIdentity: "Kadr Dev"))
     private var hotKey: HotKey?
+    private var markHotKey: HotKey?
     /// Online meetings already announced, so each gets one reminder.
     private var remindedMeetings: Set<String> = []
 
@@ -376,8 +377,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func applyHotKey() {
         hotKey?.unregister()
         hotKey = nil
+        markHotKey?.unregister()
+        markHotKey = nil
         guard Prefs.hotKey else { return }
         hotKey = HotKey.record { [weak self] in self?.toggleRecording() }
+        markHotKey = HotKey.markMoment { [weak self] in self?.markMoment() }
     }
 
     private func toggleRecording() {
@@ -385,6 +389,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             stopRecording()
         } else {
             recordPendingCall()
+        }
+    }
+
+    private func markMoment() {
+        guard let session else { return }
+        session.markMoment()
+        NSSound.beep()
+        flashMenuBar()
+    }
+
+    /// Brief flash so the menu-bar icon confirms the bookmark without a notification.
+    private func flashMenuBar() {
+        guard let button = statusItem?.button else { return }
+        let previous = button.contentTintColor
+        button.contentTintColor = .systemYellow
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak button] in
+            button?.contentTintColor = previous
         }
     }
 
@@ -497,6 +518,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             record.keyEquivalent = "r"
             record.keyEquivalentModifierMask = [.control, .option]
         }
+        if session != nil {
+            let mark = add(to: menu, tr("Позначити момент", "Mark this moment"), #selector(markMomentClicked))
+            if Prefs.hotKey {
+                mark.keyEquivalent = "m"
+                mark.keyEquivalentModifierMask = [.control, .option]
+            }
+        }
         if let call = detector.current, session == nil {
             add(to: menu, tr("\(call.name) — не дзвінок, ігнорувати", "Ignore \(call.name): not a call"), #selector(ignoreClicked))
         }
@@ -534,6 +562,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func startScreenClicked() {
         startRecording(call: detector.current, screen: true)
+    }
+
+    @objc private func markMomentClicked() {
+        markMoment()
     }
 
     @objc private func stopClicked() {

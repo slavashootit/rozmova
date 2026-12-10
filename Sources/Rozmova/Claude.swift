@@ -8,21 +8,25 @@ enum Claude {
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     static let defaultModel = "claude-opus-5-5"
 
-    static func userMessage(transcript: String, participants: String) -> String {
+    static func userMessage(transcript: String, participants: String, importantMoments: String = "") -> String {
         tr("""
         Учасники: \(participants)
 
         <transcript>
         \(transcript)
         </transcript>
-
-        Напиши звіт про цей дзвінок за правилами.
         """, """
         Participants: \(participants)
 
         <transcript>
         \(transcript)
         </transcript>
+        """)
+            + importantMoments
+            + tr("""
+
+        Напиши звіт про цей дзвінок за правилами.
+        """, """
 
         Write the report on this call following the rules. Write it in English.
         """)
@@ -272,9 +276,19 @@ final class Analyst: ObservableObject {
             // Taken once: the settings may change while the report is being written.
             let provider = AIProvider.current
             let model = provider.model
+            let turns = Transcriber.merge(SegmentsFile.load(layout))
+            let moments = Bookmarks.passages(
+                bookmarks: meta?.bookmarks ?? [],
+                turns: turns,
+                nameOf: { label in
+                    let custom = meta?.speakerNames?[label] ?? ""
+                    return Labels.speaker(custom.isEmpty ? label : custom)
+                }
+            )
             let report = try await provider.analyze(transcript: transcript,
                                                     participants: Self.participants(meta, layout: layout),
-                                                    model: model)
+                                                    model: model,
+                                                    importantMoments: Bookmarks.promptBlock(passages: moments))
             let formatter = DateFormatter()
             formatter.dateFormat = "yyyy-MM-dd HH:mm"
             var details = ["\(report.model)", formatter.string(from: Date())]

@@ -478,6 +478,9 @@ private struct CallDetail: View {
             if !call.pieces.isEmpty {
                 TalkStrip(call: call, player: player, canSeek: media != nil)
             }
+            if let marks = call.meta.bookmarks, !marks.isEmpty {
+                BookmarkList(marks: marks, player: player, canSeek: media != nil)
+            }
             if let media {
                 PlayerView(player: player.player)
                     .frame(height: media.isVideo ? 300 : 56)
@@ -574,6 +577,12 @@ private struct CallDetail: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(call.clipboardText, forType: .string)
                     }
+                    Menu(tr("Експортувати…", "Export…")) {
+                        Button("Markdown") { CallExport.presentSavePanel(for: call, format: .markdown) }
+                        Button("SRT") { CallExport.presentSavePanel(for: call, format: .srt) }
+                        Button("VTT") { CallExport.presentSavePanel(for: call, format: .vtt) }
+                        Button("TXT") { CallExport.presentSavePanel(for: call, format: .txt) }
+                    }
                 }
                 if !call.pieces.isEmpty, AIProvider.current.isReady {
                     Button(Analyst.load(call.layout) == nil ? tr("Зробити звіт про дзвінок", "Create Call Report") : tr("Зробити звіт заново", "Redo Report")) {
@@ -643,6 +652,51 @@ private struct Turn: Identifiable {
     let segment: Segment
 }
 
+private struct BookmarkList: View {
+    let marks: [Double]
+    @ObservedObject var player: PlayerModel
+    let canSeek: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(tr("Важливі моменти", "Important moments"), systemImage: "bookmark.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.orange)
+            FlowMarks(marks: marks) { mark in
+                Button {
+                    guard canSeek else { return }
+                    player.play(from: mark)
+                } label: {
+                    Text(Timecode.string(mark))
+                        .font(.caption.monospacedDigit().weight(.medium))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.orange.opacity(0.15), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(tr("Слухати з позначки", "Play from bookmark"))
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// Simple wrapping row without a FlowLayout dependency.
+private struct FlowMarks<Content: View>: View {
+    let marks: [Double]
+    @ViewBuilder let content: (Double) -> Content
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
+                content(mark)
+            }
+        }
+    }
+}
+
 private struct TranscriptView: View {
     let call: CallRecord
     @ObservedObject var player: PlayerModel
@@ -659,6 +713,7 @@ private struct TranscriptView: View {
             }
         } else {
             let turns = call.turns.enumerated().map { Turn(id: $0.offset, segment: $0.element) }
+            let bookmarked = Bookmarks.highlights(turns: call.turns, bookmarks: call.meta.bookmarks ?? [])
             let needle = query.trimmingCharacters(in: .whitespaces)
             let firstMatch = needle.isEmpty ? nil : turns.first(where: {
                 $0.segment.text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
@@ -670,10 +725,17 @@ private struct TranscriptView: View {
                             let turn = item.segment
                             let name = call.name(of: turn.speaker)
                             let color = Palette.color(for: turn.speaker, in: call.speakers)
+                            let marked = bookmarked.contains(item.id)
                             HStack(alignment: .top, spacing: 12) {
                                 Avatar(name: name, color: color, size: 30)
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 8) {
+                                        if marked {
+                                            Image(systemName: "bookmark.fill")
+                                                .font(.caption)
+                                                .foregroundStyle(.orange)
+                                                .help(tr("Позначений момент", "Bookmarked moment"))
+                                        }
                                         Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(color)
                                         Button {
                                             player.play(from: turn.start)
@@ -691,6 +753,9 @@ private struct TranscriptView: View {
                                         .frame(maxWidth: 760, alignment: .leading)
                                 }
                             }
+                            .padding(marked ? 8 : 0)
+                            .background(marked ? Color.orange.opacity(0.08) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 8))
                             .id(item.id)
                         }
                     }

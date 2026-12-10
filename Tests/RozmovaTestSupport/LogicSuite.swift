@@ -54,6 +54,11 @@ public enum LogicSuite {
         check("reliability.trackWriteHealth", reliabilityTrackWriteHealth)
         check("reliability.incompleteRecording", reliabilityIncompleteRecording)
         check("reliability.voiceDistanceLength", reliabilityVoiceDistanceLength)
+        check("bookmarks.turnIndex", bookmarksTurnIndex)
+        check("bookmarks.promptBlock", bookmarksPromptBlock)
+        check("export.wrapSubtitle", exportWrapSubtitle)
+        check("export.srtVttTimes", exportSrtVttTimes)
+        check("export.markdown", exportMarkdown)
         return failures
     }
 
@@ -512,5 +517,63 @@ public enum LogicSuite {
         stamp.mHostTime = mach_absolute_time()
         let seconds = ProcessTapSelection.hostSeconds(from: stamp, fallback: -1)
         try expect(seconds > 0, "host time should convert to positive seconds, got \(seconds)")
+    }
+
+    // MARK: - Bookmarks / export
+
+    private static func bookmarksTurnIndex() throws {
+        let turns = [
+            Segment(start: 0, end: 5, speaker: "Я", text: "Привіт"),
+            Segment(start: 6, end: 12, speaker: "Співрозмовник 1", text: "Бюджет"),
+        ]
+        try expectEqual(Bookmarks.turnIndex(at: 7, in: turns), 1)
+        try expectEqual(Bookmarks.highlights(turns: turns, bookmarks: [7]), Set([1]))
+        let passages = Bookmarks.passages(bookmarks: [7], turns: turns, nameOf: { $0 })
+        try expect(passages.first?.contains("Бюджет") == true, "passage text")
+    }
+
+    private static func bookmarksPromptBlock() throws {
+        try expect(Bookmarks.promptBlock(passages: []).isEmpty, "empty")
+        let block = Bookmarks.promptBlock(passages: ["[00:00:07] Олена: бюджет"])
+        try expect(block.contains("<important_moments>"), "tag")
+        try expect(block.contains("бюджет"), "passage")
+    }
+
+    private static func exportWrapSubtitle() throws {
+        let short = CallExport.wrapSubtitle("Hello world")
+        try expect(!short.contains("\n") || short.split(separator: "\n").count <= 2, "at most 2 lines")
+        let long = String(repeating: "word ", count: 30)
+        let wrapped = CallExport.wrapSubtitle(long)
+        let lines = wrapped.split(separator: "\n")
+        try expect(lines.count <= 2, "max 2 lines, got \(lines.count)")
+        for line in lines {
+            try expect(line.count <= CallExport.subtitleLineLimit, "line too long: \(line.count)")
+        }
+    }
+
+    private static func exportSrtVttTimes() throws {
+        try expectEqual(CallExport.srtTime(3661.5), "01:01:01,500")
+        try expectEqual(CallExport.vttTime(3661.5), "01:01:01.500")
+        let cues = CallExport.subtitleCues(
+            turns: [Segment(start: 1, end: 3, speaker: "Я", text: "Hi")],
+            nameOf: { $0 }
+        )
+        try expectEqual(cues.count, 1)
+        let srt = CallExport.srt(turns: [Segment(start: 1, end: 3, speaker: "Я", text: "Hi")], nameOf: { $0 })
+        try expect(srt.contains("-->"), "srt arrow")
+        let vtt = CallExport.vtt(turns: [Segment(start: 1, end: 3, speaker: "Я", text: "Hi")], nameOf: { $0 })
+        try expect(vtt.hasPrefix("WEBVTT"), "vtt header")
+    }
+
+    private static func exportMarkdown() throws {
+        let meta = SessionMeta(app: "Zoom", title: "Sync", started: Date(timeIntervalSince1970: 1_700_000_000),
+                               duration: 120, language: "uk", hasScreen: false, bookmarks: [10])
+        let call = CallRecord(id: "Call_test", meta: meta, pieces: [
+            Segment(start: 0, end: 5, speaker: "Я", text: "Привіт"),
+        ])
+        let md = CallExport.markdown(call: call, summary: "Коротко")
+        try expect(md.contains("# "), "title")
+        try expect(md.contains("Привіт"), "transcript")
+        try expect(md.contains("00:00:10") || md.contains("Важлив") || md.contains("Important"), "bookmarks")
     }
 }

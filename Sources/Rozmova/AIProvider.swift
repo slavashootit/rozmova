@@ -70,8 +70,10 @@ enum AIProvider: String, CaseIterable, Identifiable {
                   "Add an API key for \(name) in Settings → Speech to get a detailed call report here: every topic, agreements, who does what.")
     }
 
-    func analyze(transcript: String, participants: String, model: String) async throws -> AIReport {
-        let user = Claude.userMessage(transcript: transcript, participants: participants)
+    func analyze(transcript: String, participants: String, model: String,
+                 importantMoments: String = "") async throws -> AIReport {
+        let user = Claude.userMessage(transcript: transcript, participants: participants,
+                                      importantMoments: importantMoments)
         let base: String
         switch self {
         case .anthropic:
