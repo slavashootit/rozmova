@@ -93,9 +93,16 @@ To add another language (e.g. Polish):
 3. Update `Labels` helpers if stored Ukrainian labels need display mapping
 4. Run `swift run RozmovaLogicTests` (includes a scan that `tr("…", "…")` literals are
    non-empty)
+5. Export the current uk/en pairs for translators:
+
+   ```bash
+   swift scripts/list-ui-strings.swift           # counts + warnings
+   swift scripts/list-ui-strings.swift --tsv > ui-strings.tsv
+   ```
 
 A practical approach: open an issue listing the language, then a PR that only adds the
 plumbing + a few sample strings, with translations completed by a speaker.
+**Do not commit machine translations of a whole new language without a native review.**
 
 Transcription languages (Parakeet) are separate from UI language — see Settings → Speech.
 
