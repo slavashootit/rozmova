@@ -11,6 +11,7 @@ enum ProcessTapError: LocalizedError {
     case startDevice(OSStatus)
     case noOutputDevice
     case permissionDenied
+    case otherSideSilent
 
     var errorDescription: String? {
         switch self {
@@ -36,6 +37,16 @@ enum ProcessTapError: LocalizedError {
                 No permission to record system audio. System Settings → Privacy & Security → \
                 Screen & System Audio Recording → enable Rozmova under System Audio Recording Only, \
                 then restart the app.
+                """)
+        case .otherSideSilent:
+            return tr("""
+                Співрозмовника поки не чути. Якщо він уже говорить, перевір дозвіл: Системні параметри → \
+                Приватність і безпека → «Запис екрана й системного звуку» → Rozmova в розділі лише системного \
+                звуку (System Audio Recording Only).
+                """, """
+                The other side is silent so far. If they are already talking, check the permission: System \
+                Settings → Privacy & Security → Screen & System Audio Recording → Rozmova under System Audio \
+                Recording Only.
                 """)
         }
     }
@@ -66,6 +77,8 @@ final class ProcessTapCapture: @unchecked Sendable {
     private var path: SystemAudioCapturePath = .processTap
     private var started = false
     private var stopped = false
+    /// The "other side is silent" hint goes out once per call.
+    private var warnedSilent = false
 
     private let peakLock = NSLock()
     private var tapPeak: Float = 0
@@ -287,7 +300,7 @@ final class ProcessTapCapture: @unchecked Sendable {
     }
 
     private func checkFallback() {
-        guard started, !stopped, path == .processTap else { return }
+        guard started, !stopped else { return }
         peakLock.lock()
         let peak = tapPeak
         let silentFor: TimeInterval
@@ -298,11 +311,24 @@ final class ProcessTapCapture: @unchecked Sendable {
         }
         peakLock.unlock()
         let mic = micPeakProvider?() ?? 0
-        if ProcessTapSelection.shouldFallbackToGlobal(tapSilentFor: silentFor, tapPeak: peak, micPeak: mic) {
-            fallbackTimer?.cancel()
-            fallbackTimer = nil
-            Log.info("Process tap silent while mic active — falling back to global tap")
-            rebuildLocked(preferScoped: false, reason: "silence fallback")
+        switch path {
+        case .processTap:
+            if ProcessTapSelection.shouldFallbackToGlobal(tapSilentFor: silentFor, tapPeak: peak, micPeak: mic) {
+                Log.info("Process tap silent while mic active — falling back to global tap")
+                rebuildLocked(preferScoped: false, reason: "silence fallback")
+            }
+        case .globalTap:
+            // Even the global tap hears nothing while you talk: most likely the audio-capture
+            // permission was declined (a denied tap delivers silence instead of an error).
+            if !warnedSilent, ProcessTapSelection.shouldFallbackToGlobal(
+                tapSilentFor: silentFor, tapPeak: peak, micPeak: mic,
+                silenceSeconds: ProcessTapSelection.silenceWarningSeconds) {
+                warnedSilent = true
+                Log.info("Global tap still silent while mic active — warning the user")
+                onFailure?(ProcessTapError.otherSideSilent)
+            }
+        case .screenCaptureKit:
+            break
         }
     }
 

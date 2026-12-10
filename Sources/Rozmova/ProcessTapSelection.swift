@@ -17,6 +17,8 @@ enum SystemAudioCapturePath: String, Codable {
 enum ProcessTapSelection {
     /// Seconds of near-silence on the tap (while the mic has speech) before falling back.
     static let silenceFallbackSeconds: TimeInterval = 10
+    /// Seconds of silence on the global tap (mic active) before hinting at the permission.
+    static let silenceWarningSeconds: TimeInterval = 30
     /// Peak linear amplitude below this counts as silence on the tap.
     static let silencePeak: Float = 0.0008
     /// Mic peak above this means "someone is speaking on your side" for the fallback check.

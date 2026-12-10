@@ -7,8 +7,6 @@ import QuartzCore
 final class MicRecorder {
     /// Called on the main actor if a mid-call device switch could not be restarted.
     var onRestartFailure: ((Error) -> Void)?
-    /// Latest peak linear amplitude from the mic tap (for process-tap silence fallback).
-    private(set) var recentPeak: Float = 0
 
     private let engine = AVAudioEngine()
     private let writer: TrackWriter
@@ -54,10 +52,6 @@ final class MicRecorder {
         input.installTap(onBus: 0, bufferSize: 4096, format: format, block: Self.tap(writer, peakBox))
         engine.prepare()
         try engine.start()
-        // Mirror the box onto the MainActor property when asked (RecordingSession polls).
-        peakBox.onChange = { [weak self] peak in
-            Task { @MainActor in self?.recentPeak = peak }
-        }
     }
 
     /// Built outside the main actor: the tap runs on an audio thread, and a closure formed in
@@ -85,14 +79,11 @@ final class MicRecorder {
 final class MicPeakBox: @unchecked Sendable {
     private let lock = NSLock()
     private var peak: Float = 0
-    var onChange: ((Float) -> Void)?
 
     func note(_ value: Float) {
         lock.lock()
         peak = max(peak * 0.9, value)
-        let current = peak
         lock.unlock()
-        onChange?(current)
     }
 
     func current() -> Float {

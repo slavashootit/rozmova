@@ -192,6 +192,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         newSession.onSystemCaptureFailure = { [weak self] error in
+            if case ProcessTapError.otherSideSilent = error {
+                self?.notifier.post(title: tr("Не чути співрозмовника", "Can't hear the other side"),
+                                    body: error.localizedDescription)
+                return
+            }
             self?.notifier.post(title: tr("Звук співрозмовника більше не пишеться", "The other side's audio stopped recording"),
                                 body: tr("\(error.localizedDescription) Мікрофон пишеться далі.", "\(error.localizedDescription) The microphone is still recording."))
         }
