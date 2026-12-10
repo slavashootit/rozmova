@@ -118,12 +118,31 @@ final class SettingsModel: ObservableObject {
         engine = Prefs.engine
         language = Prefs.language
         groqModel = Prefs.groqModel
-        groqKey = Keychain.get(Keychain.groqKey) ?? ""
+        groqKey = ""
         aiProvider = Prefs.aiProvider
-        aiKeys = Dictionary(uniqueKeysWithValues: AIProvider.allCases.map { ($0, Keychain.get($0.keychainAccount) ?? "") })
+        aiKeys = [:]
+        loadKeys()
         aiModels = Dictionary(uniqueKeysWithValues: AIProvider.allCases.map { ($0, Prefs.aiModel($0) ?? "") })
         aiBaseURL = Prefs.aiBaseURL
         autoAnalysis = Prefs.autoAnalysis
+    }
+
+    /// Fills the key fields off the main thread: reading a secret can raise a macOS password
+    /// window, and the window must not freeze the whole app until it is answered.
+    private func loadKeys() {
+        Task { @MainActor in
+            let saved = await Task.detached {
+                (groq: Keychain.get(Keychain.groqKey) ?? "",
+                 ai: AIProvider.allCases.filter { $0 != .apple }.map { ($0, Keychain.get($0.keychainAccount) ?? "") })
+            }.value
+            // Not a change by the person, so nothing is written back; anything typed meanwhile stays.
+            loading = true
+            defer { loading = false }
+            if groqKey.isEmpty { groqKey = saved.groq }
+            for (provider, key) in saved.ai where (aiKeys[provider] ?? "").isEmpty {
+                aiKeys[provider] = key
+            }
+        }
     }
 
     /// Displays other than the main one, for "Що знімати".
