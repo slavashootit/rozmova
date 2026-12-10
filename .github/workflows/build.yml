@@ -12,4 +12,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: swift build
-        run: swift build -c release
+        run: swift build -c release --product Rozmova
+      - name: logic tests (no XCTest required)
+        run: swift run RozmovaLogicTests
+      - name: swift test
+        run: swift test

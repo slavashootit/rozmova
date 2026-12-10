@@ -1,0 +1,410 @@
+import AppKit
+import Foundation
+@testable import RozmovaCore
+
+/// Shared checks used by XCTest (CI / full Xcode) and the CLT-friendly executable runner.
+@MainActor
+public enum LogicSuite {
+    public struct Failure: Equatable {
+        public let name: String
+        public let message: String
+    }
+
+    public static func runAll() -> [Failure] {
+        var failures: [Failure] = []
+        func check(_ name: String, _ body: () throws -> Void) {
+            do {
+                try body()
+            } catch let error as SuiteError {
+                failures.append(Failure(name: name, message: error.message))
+            } catch {
+                failures.append(Failure(name: name, message: error.localizedDescription))
+            }
+        }
+
+        check("stats.talkShareAndPace", statsTalkShareAndPace)
+        check("stats.questions", statsQuestions)
+        check("stats.interruptions", statsInterruptions)
+        check("stats.ukFillers", statsUkrainianFillers)
+        check("stats.enFillers", statsEnglishFillers)
+        check("stats.responsePause", statsResponsePause)
+        check("stats.overview", statsOverview)
+        check("transcript.merge", transcriptMerge)
+        check("transcript.text", transcriptText)
+        check("transcript.timecode", transcriptTimecode)
+        check("people.distance", peopleDistance)
+        check("people.carryOver", peopleCarryOver)
+        check("people.assignRecognize", peopleAssignRecognize)
+        check("people.forget", peopleForget)
+        check("migration.move", migrationMove)
+        check("ai.endpoint", aiEndpoint)
+        check("ai.userMessage", aiUserMessage)
+        check("ai.cost", aiCost)
+        check("l10n.labels", l10nLabels)
+        check("l10n.trSource", l10nTrSource)
+        check("misc.updater", miscUpdater)
+        check("misc.calendar", miscCalendar)
+        check("misc.knownApps", miscKnownApps)
+        return failures
+    }
+
+    // MARK: - Helpers
+
+    private struct SuiteError: Error {
+        let message: String
+    }
+
+    private static func expect(_ condition: Bool, _ message: String) throws {
+        if !condition { throw SuiteError(message: message) }
+    }
+
+    private static func expectEqual<T: Equatable>(_ a: T, _ b: T, _ message: String = "") throws {
+        if a != b {
+            throw SuiteError(message: message.isEmpty ? "\(String(describing: a)) != \(String(describing: b))" : message)
+        }
+    }
+
+    private static func expectEqual(_ a: Double, _ b: Double, accuracy: Double, _ message: String = "") throws {
+        if abs(a - b) > accuracy {
+            throw SuiteError(message: message.isEmpty ? "\(a) != \(b) ±\(accuracy)" : message)
+        }
+    }
+
+    private static func withDemoHome<T>(_ body: (URL) throws -> T) throws -> T {
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rozmova-suite-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        setenv("ROZMOVA_HOME", home.path, 1)
+        defer {
+            unsetenv("ROZMOVA_HOME")
+            try? FileManager.default.removeItem(at: home)
+        }
+        return try body(home)
+    }
+
+    // MARK: - Stats
+
+    private static func statsTalkShareAndPace() throws {
+        let me = Transcriber.me
+        let pieces = [
+            Segment(start: 0, end: 60, speaker: me, text: String(repeating: "слово ", count: 120)),
+            Segment(start: 60, end: 90, speaker: Transcriber.them, text: "привіт"),
+        ]
+        let stats = CallStats(pieces: pieces, language: "uk")
+        try expectEqual(stats.shares.count, 2)
+        try expectEqual(stats.shares[0].id, me)
+        try expectEqual(stats.shares[0].seconds, 60, accuracy: 0.01)
+        try expectEqual(stats.myPace, Optional(120))
+        try expect(CallStats(pieces: [Segment(start: 0, end: 10, speaker: me, text: "мало")], language: "uk").myPace == nil,
+                   "pace should be nil for short speech")
+    }
+
+    private static func statsQuestions() throws {
+        let stats = CallStats(pieces: [
+            Segment(start: 0, end: 1, speaker: Transcriber.me, text: "Що? А де??"),
+            Segment(start: 1, end: 2, speaker: Transcriber.them, text: "Чому?"),
+        ], language: "uk")
+        try expectEqual(stats.questionsMine, 3)
+        try expectEqual(stats.questionsTheirs, 1)
+    }
+
+    private static func statsInterruptions() throws {
+        let stats = CallStats(pieces: [
+            Segment(start: 0, end: 5, speaker: Transcriber.them, text: "довго"),
+            Segment(start: 2, end: 3, speaker: Transcriber.me, text: "врізався"),
+            Segment(start: 10, end: 15, speaker: Transcriber.me, text: "мій"),
+            Segment(start: 12, end: 13, speaker: Transcriber.them, text: "перебив"),
+        ], language: "uk")
+        try expectEqual(stats.interruptedByMe, 1)
+        try expectEqual(stats.interruptedMe, 1)
+    }
+
+    private static func statsUkrainianFillers() throws {
+        let stats = CallStats(pieces: [
+            Segment(start: 0, end: 30, speaker: Transcriber.me, text: "ну типу короче це нормально і ну знову"),
+        ], language: "uk")
+        let byWord = Dictionary(uniqueKeysWithValues: stats.fillers.map { ($0.word, $0.count) })
+        try expectEqual(byWord["ну"], 2)
+        try expectEqual(byWord["типу"], 1)
+        try expectEqual(byWord["короче"], 1)
+    }
+
+    private static func statsEnglishFillers() throws {
+        let stats = CallStats(pieces: [
+            Segment(start: 0, end: 30, speaker: Transcriber.me, text: "um I mean basically yes um"),
+        ], language: "en")
+        let byWord = Dictionary(uniqueKeysWithValues: stats.fillers.map { ($0.word, $0.count) })
+        try expectEqual(byWord["um"], 2)
+        try expectEqual(byWord["i mean"], 1)
+    }
+
+    private static func statsResponsePause() throws {
+        let stats = CallStats(pieces: [
+            Segment(start: 0, end: 1, speaker: Transcriber.them, text: "q"),
+            Segment(start: 3, end: 4, speaker: Transcriber.me, text: "a"),
+            Segment(start: 5, end: 6, speaker: Transcriber.them, text: "q2"),
+            Segment(start: 9, end: 10, speaker: Transcriber.me, text: "a2"),
+        ], language: "uk")
+        try expectEqual(stats.responsePause ?? -1, 2.5, accuracy: 0.01)
+    }
+
+    private static func statsOverview() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let overview = Overview([
+            CallSummary(started: now.addingTimeInterval(-3600), duration: 600, app: "Zoom",
+                        stats: CallStats(pieces: [
+                            Segment(start: 0, end: 100, speaker: Transcriber.me, text: "a a a"),
+                            Segment(start: 0, end: 50, speaker: Transcriber.them, text: "b"),
+                        ], language: "en"), names: [Transcriber.them: "Alex"]),
+            CallSummary(started: now.addingTimeInterval(-7200), duration: 300, app: "Zoom",
+                        stats: nil, names: [:]),
+        ], period: .all, now: now)
+        try expectEqual(overview.calls, 2)
+        try expectEqual(overview.people.first?.id, "Alex")
+    }
+
+    // MARK: - Transcript
+
+    private static func transcriptMerge() throws {
+        let merged = Transcriber.merge([
+            Segment(start: 0, end: 1, speaker: "Я", text: "Привіт"),
+            Segment(start: 1.5, end: 2.5, speaker: "Я", text: "як справи"),
+            Segment(start: 5, end: 6, speaker: "Співрозмовник", text: "Добре"),
+        ])
+        try expectEqual(merged.count, 2)
+        try expectEqual(merged[0].text, "Привіт як справи")
+        try expectEqual(Transcriber.merge([
+            Segment(start: 0, end: 1, speaker: "Я", text: "Раз"),
+            Segment(start: 4, end: 5, speaker: "Я", text: "Два"),
+        ]).count, 2)
+        let a = String(repeating: "а", count: 500)
+        let b = String(repeating: "б", count: 400)
+        try expectEqual(Transcriber.merge([
+            Segment(start: 0, end: 1, speaker: "Я", text: a),
+            Segment(start: 1.1, end: 2, speaker: "Я", text: b),
+        ]).count, 2)
+    }
+
+    private static func transcriptText() throws {
+        let meta = SessionMeta(app: "Zoom", title: "Синк", started: Date(timeIntervalSince1970: 0),
+                               duration: 125, language: "uk", hasScreen: false)
+        let text = Transcript.text(meta: meta, name: "Call_1970-01-01_00-00",
+                                   turns: [Segment(start: 65, end: 70, speaker: "Я", text: "Поїхали")])
+        try expect(text.contains("Call_1970-01-01_00-00"), "missing name")
+        try expect(text.contains("[00:01:05]"), "missing timecode")
+        try expect(text.contains("Поїхали"), "missing body")
+        let empty = Transcript.text(meta: meta, name: "Call_x", turns: [])
+        try expect(empty.contains("Мови в записі не знайшлося.") || empty.contains("No speech found"),
+                   "empty transcript message")
+    }
+
+    private static func transcriptTimecode() throws {
+        try expectEqual(Timecode.string(3725), "01:02:05")
+        try expectEqual(Timecode.short(245), "4:05")
+        try expectEqual(Timecode.short(3725), "1:02:05")
+    }
+
+    // MARK: - People
+
+    private static func peopleDistance() throws {
+        try expectEqual(Double(VoiceBook.distance([1, 0, 0], [1, 0, 0])), 0, accuracy: 0.0001)
+        try expectEqual(Double(VoiceBook.distance([1, 0], [0, 1])), 1, accuracy: 0.0001)
+        try expectEqual(People.spoken(in: [
+            Segment(start: 0, end: 10, speaker: "A", text: "x"),
+            Segment(start: 10, end: 25, speaker: "A", text: "y"),
+        ])["A"]!, 25, accuracy: 0.01)
+        try expect(People.sure < People.maybe, "sure < maybe")
+    }
+
+    private static func peopleCarryOver() throws {
+        let map = People.carryOver(
+            new: [
+                "Співрозмовник 1": [0.02, 0.99, 0],
+                "Співрозмовник 2": [0.99, 0.01, 0],
+            ],
+            old: [
+                "Співрозмовник 1": [1, 0, 0],
+                "Співрозмовник 2": [0, 1, 0],
+            ]
+        )
+        try expectEqual(map["Співрозмовник 1"], "Співрозмовник 2")
+        try expectEqual(map["Співрозмовник 2"], "Співрозмовник 1")
+        try expect(People.carryOver(new: ["Співрозмовник 1": [1, 0]], old: ["Співрозмовник 1": [0, 1]]).isEmpty,
+                   "far prints should not match")
+    }
+
+    private static func peopleAssignRecognize() throws {
+        try withDemoHome { _ in
+            let printA: [Float] = [1, 0, 0, 0]
+            People.assign(call: "Call_old", label: "Співрозмовник 1", print: printA, seconds: 40, name: "Роман")
+            let guesses = People.recognize(
+                ["Співрозмовник 1": [0.98, 0.1, 0, 0]],
+                skipping: "Call_new",
+                taken: []
+            )
+            try expectEqual(guesses["Співрозмовник 1"]?.name, "Роман")
+            try expectEqual(guesses["Співрозмовник 1"]?.sure, true)
+            let blocked = People.recognize(["Співрозмовник 1": printA], skipping: "Call_new", taken: ["Роман"])
+            try expect(blocked.isEmpty, "taken names must be skipped")
+        }
+    }
+
+    private static func peopleForget() throws {
+        try withDemoHome { _ in
+            People.assign(call: "Call_x", label: "Співрозмовник 1", print: [0, 1, 0], seconds: 40, name: "Оля")
+            People.assign(call: "Call_x", label: Transcriber.me, print: [1, 0, 0], seconds: 60, name: Transcriber.me)
+            People.forget(call: "Call_x")
+            try expect(People.load().first { $0.name == "Оля" } == nil, "Оля sample should be gone")
+            try expect(!People.mine().isEmpty, "my sample should remain")
+        }
+    }
+
+    // MARK: - Migration
+
+    private static func migrationMove() throws {
+        try withDemoHome { home in
+            let fm = FileManager.default
+            let recordings = home.appendingPathComponent("Recordings", isDirectory: true)
+            try fm.createDirectory(at: recordings, withIntermediateDirectories: true)
+            UserDefaults.standard.set(recordings.path, forKey: "recordingsFolder")
+            defer { UserDefaults.standard.removeObject(forKey: "recordingsFolder") }
+
+            let name = "Call_2024-01-01_12-00"
+            let oldRaw = home.appendingPathComponent("Calls/\(name)", isDirectory: true)
+            try fm.createDirectory(at: oldRaw, withIntermediateDirectories: true)
+            let meta = SessionMeta(app: "Zoom", title: nil, started: Date(timeIntervalSince1970: 1_700_000_000),
+                                   duration: 60, language: "uk", hasScreen: false)
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            try encoder.encode(meta).write(to: oldRaw.appendingPathComponent("meta.json"))
+            let media = recordings.appendingPathComponent(name, isDirectory: true)
+            try fm.createDirectory(at: media, withIntermediateDirectories: true)
+            try "hello".write(to: media.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
+            try Data([0, 1, 2]).write(to: oldRaw.appendingPathComponent("mic.m4a"))
+
+            Migration.run()
+            let layout = Layout(name: name, mediaFolder: media)
+            try expect(fm.fileExists(atPath: layout.meta.path), "meta missing")
+            try expect(fm.fileExists(atPath: layout.transcript.path), "transcript missing")
+            try expect(fm.fileExists(atPath: layout.mic.path), "mic missing")
+            try expect(!fm.fileExists(atPath: home.appendingPathComponent("Calls").path), "old Calls should be gone")
+            try expectEqual(try SessionMeta.load(from: layout).mediaFolder, media.path)
+        }
+    }
+
+    // MARK: - AI
+
+    private static func aiEndpoint() throws {
+        try expectEqual(
+            OpenAICompatible.endpoint("https://api.openai.com/v1")?.absoluteString,
+            "https://api.openai.com/v1/chat/completions"
+        )
+        try expectEqual(
+            OpenAICompatible.endpoint("http://127.0.0.1:11434/v1/chat/completions")?.absoluteString,
+            "http://127.0.0.1:11434/v1/chat/completions"
+        )
+        try expect(OpenAICompatible.endpoint("") == nil, "empty")
+        try expect(OpenAICompatible.endpoint("ftp://host/v1") == nil, "ftp")
+    }
+
+    private static func aiUserMessage() throws {
+        let message = Claude.userMessage(transcript: "Привіт", participants: "Я; Оля")
+        try expect(message.contains("<transcript>"), "transcript tag")
+        try expect(message.contains("Привіт"), "body")
+        try expect(!AIError.badAddress("oops").localizedDescription.isEmpty, "error text")
+    }
+
+    private static func aiCost() throws {
+        let report = AIReport(text: "x", model: "m", inputTokens: 1_000_000, outputTokens: 1_000_000, truncated: false)
+        try expectEqual(Claude.cost(report), 24.0, accuracy: 0.0001)
+    }
+
+    // MARK: - L10n
+
+    private static func l10nLabels() throws {
+        let previous = L10n.choice
+        defer { L10n.choice = previous }
+        L10n.choice = .en
+        try expectEqual(Labels.speaker("Я"), "Me")
+        try expectEqual(Labels.speaker("Співрозмовник 2"), "Speaker 2")
+        try expectEqual(Labels.app("Запис"), "Recording")
+        L10n.choice = .uk
+        try expectEqual(tr("Укр", "En"), "Укр")
+        L10n.choice = .en
+        try expectEqual(tr("Укр", "En"), "En")
+        for period in Period.allCases {
+            L10n.choice = .uk
+            let uk = period.title
+            L10n.choice = .en
+            let en = period.title
+            try expect(!uk.isEmpty && !en.isEmpty && uk != en, "period \(period)")
+        }
+    }
+
+    private static func l10nTrSource() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // RozmovaTestSupport
+            .deletingLastPathComponent() // Tests
+            .deletingLastPathComponent() // repo
+            .appendingPathComponent("Sources", isDirectory: true)
+        let pattern = try NSRegularExpression(
+            pattern: #"tr\(\s*"((?:\\.|[^"\\])*)"\s*,\s*"((?:\\.|[^"\\])*)"\s*\)"#
+        )
+        var checked = 0
+        var empties: [String] = []
+        let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
+        for case let file as URL in enumerator where file.pathExtension == "swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            let range = NSRange(text.startIndex..., in: text)
+            pattern.enumerateMatches(in: text, range: range) { match, _, _ in
+                guard let match, match.numberOfRanges == 3,
+                      let ukRange = Range(match.range(at: 1), in: text),
+                      let enRange = Range(match.range(at: 2), in: text) else { return }
+                checked += 1
+                if text[ukRange].isEmpty || text[enRange].isEmpty {
+                    empties.append(file.lastPathComponent)
+                }
+            }
+        }
+        try expect(checked > 50, "expected many tr() calls, got \(checked)")
+        try expect(empties.isEmpty, "empty tr() in \(empties)")
+    }
+
+    // MARK: - Misc
+
+    private static func miscUpdater() throws {
+        try expect(Updater.isNewer("1.10.0", than: "1.9.1"), "1.10 > 1.9.1")
+        try expect(Updater.isNewer("0.15.0", than: "0.14.0"), "0.15 > 0.14")
+        try expect(!Updater.isNewer("0.15.0", than: "0.15.0"), "equal")
+        try expect(Updater.isNewer("1.0.1", than: "1.0"), "patch")
+        try expectEqual(CaptureSource(rawValue: "window"), CaptureSource.callWindow)
+        try expectEqual(CaptureSource.display(42).rawValue, "display:42")
+    }
+
+    private static func miscCalendar() throws {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let best = CalendarEvents.best(start: start, duration: 300, among: [
+            CalEvent(id: "a", title: "Brush", start: start.addingTimeInterval(-30),
+                     end: start.addingTimeInterval(30), calendar: "Work", color: .black,
+                     onlineLink: nil, hasAttendees: false),
+            CalEvent(id: "b", title: "Meet", start: start.addingTimeInterval(-60),
+                     end: start.addingTimeInterval(600), calendar: "Work", color: .black,
+                     onlineLink: URL(string: "https://meet.google.com/abc-defg-hij"), hasAttendees: true),
+        ])
+        try expectEqual(best?.id, "b")
+        try expectEqual(CalendarEvents.meetingLink(in: ["https://us02web.zoom.us/j/123"])?.host, "us02web.zoom.us")
+        try expect(CalendarEvents.meetingLink(in: ["https://example.com"]) == nil, "unknown host")
+        let layout = Layout(mediaFolder: URL(fileURLWithPath: "/tmp/Call_demo", isDirectory: true))
+        try expectEqual(layout.name, "Call_demo")
+        try expect(layout.mic.path.hasSuffix("mic.m4a"), "mic path")
+    }
+
+    private static func miscKnownApps() throws {
+        try expect(KnownApps.resolve(bundleID: "com.apple.siri", pid: 1) == nil, "siri ignored")
+        let zoom = KnownApps.resolve(bundleID: "us.zoom.xos", pid: 1)
+        try expectEqual(zoom?.name, "Zoom")
+        try expectEqual(zoom?.known, true)
+        let chrome = KnownApps.resolve(bundleID: "com.google.Chrome.helper", pid: 1)
+        try expectEqual(chrome?.name, "Chrome")
+    }
+}

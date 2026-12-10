@@ -9,8 +9,8 @@ if [ -z "$VERSION" ]; then
     VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)"
 fi
 
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/Rozmova"
+swift build -c release --product Rozmova
+BIN="$(swift build -c release --product Rozmova --show-bin-path)/Rozmova"
 
 APP=build/Rozmova.app
 rm -rf build
