@@ -168,9 +168,14 @@ enum Prefs {
         set { defaults.set(newValue, forKey: "announcedVersion") }
     }
 
-    /// Who writes the call report. Unset means Anthropic, as before there was a choice.
+    /// Who writes the call report. Unset: Apple on-device if ready and no cloud key, else Anthropic.
     static var aiProvider: AIProvider {
-        get { AIProvider(rawValue: defaults.string(forKey: "aiProvider") ?? "") ?? .anthropic }
+        get {
+            if let raw = defaults.string(forKey: "aiProvider"), let value = AIProvider(rawValue: raw) {
+                return value
+            }
+            return AIProvider.preferredDefault() == .apple ? .apple : .anthropic
+        }
         set { defaults.set(newValue.rawValue, forKey: "aiProvider") }
     }
 

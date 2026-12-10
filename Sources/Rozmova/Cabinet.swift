@@ -1370,10 +1370,19 @@ private struct AnalysisView: View {
                     } else if !AIProvider.current.isReady {
                         Text(AIProvider.current.setupHint)
                             .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        if AIProvider.current == .apple, let url = AppleOnDevice.availability.settingsURL {
+                            Button(tr("Відкрити System Settings", "Open System Settings")) {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
                     } else {
                         Text(tr("Докладний звіт про дзвінок: усі обговорені питання, домовленості, хто що робить.",
                                 "A detailed call report: every topic discussed, agreements, who does what."))
                             .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        if let warn = AppleOnDevice.ukrainianWarning(forTranscriptLanguage: call.meta.language),
+                           AIProvider.current == .apple {
+                            Text(warn).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center)
+                        }
                         Button(tr("Зробити звіт", "Create Report")) { Task { await analyst.run(layout) } }
                             .buttonStyle(.borderedProminent)
                     }

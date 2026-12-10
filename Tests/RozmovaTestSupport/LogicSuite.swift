@@ -59,6 +59,8 @@ public enum LogicSuite {
         check("export.wrapSubtitle", exportWrapSubtitle)
         check("export.srtVttTimes", exportSrtVttTimes)
         check("export.markdown", exportMarkdown)
+        check("apple.chunk", appleChunk)
+        check("apple.ukrainianGate", appleUkrainianGate)
         return failures
     }
 
@@ -575,5 +577,21 @@ public enum LogicSuite {
         try expect(md.contains("# "), "title")
         try expect(md.contains("Привіт"), "transcript")
         try expect(md.contains("00:00:10") || md.contains("Важлив") || md.contains("Important"), "bookmarks")
+    }
+
+    private static func appleChunk() throws {
+        try expectEqual(AppleOnDevice.chunk("hello", size: 100), ["hello"])
+        let long = String(repeating: "line\n", count: 2_000)
+        let parts = AppleOnDevice.chunk(long, size: 500)
+        try expect(parts.count > 1, "should split long text")
+        try expect(parts.allSatisfy { $0.count <= 500 }, "each chunk within size")
+    }
+
+    private static func appleUkrainianGate() throws {
+        // Honest finding from device probe: uk not supported on current FM languages.
+        // When framework/model missing, supportsUkrainian() is false → warning for uk transcripts.
+        let warn = AppleOnDevice.ukrainianWarning(forTranscriptLanguage: "uk")
+        try expect(warn != nil, "uk transcripts must show the language caveat")
+        try expect(AppleOnDevice.ukrainianWarning(forTranscriptLanguage: "en") == nil, "en needs no uk caveat")
     }
 }

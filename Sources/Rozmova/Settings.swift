@@ -82,7 +82,7 @@ final class SettingsModel: ObservableObject {
     @Published var aiKeys: [AIProvider: String] = [:] {
         didSet {
             guard !loading else { return }
-            for provider in AIProvider.allCases where aiKeys[provider] != oldValue[provider] {
+            for provider in AIProvider.allCases where provider != .apple && aiKeys[provider] != oldValue[provider] {
                 Keychain.set(aiKeys[provider]?.trimmingCharacters(in: .whitespacesAndNewlines), for: provider.keychainAccount)
             }
         }
@@ -467,14 +467,27 @@ private struct SpeechSettings: View {
                 }
                 // A new field for each provider, so typed text never carries over to another.
                 Group {
-                    if model.aiProvider == .custom {
-                        TextField(tr("Адреса (base URL)", "Base URL"), text: $model.aiBaseURL,
-                                  prompt: Text("http://127.0.0.1:11434/v1"))
+                    if model.aiProvider == .apple {
+                        Text(AppleOnDevice.isReady
+                              ? tr("Звіт пишеться на цьому Маці. Нічого не йде в інтернет.",
+                                   "The report is written on this Mac. Nothing goes to the internet.")
+                              : AppleOnDevice.availability.hint)
+                            .foregroundStyle(.secondary)
+                        if !AppleOnDevice.isReady, let url = AppleOnDevice.availability.settingsURL {
+                            Button(tr("Відкрити System Settings", "Open System Settings")) {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    } else {
+                        if model.aiProvider == .custom {
+                            TextField(tr("Адреса (base URL)", "Base URL"), text: $model.aiBaseURL,
+                                      prompt: Text("http://127.0.0.1:11434/v1"))
+                        }
+                        SecureField(keyLabel, text: entry(\.aiKeys), prompt: Text(keyPrompt))
+                        TextField(tr("Модель", "Model"), text: entry(\.aiModels),
+                                  prompt: Text(model.aiProvider == .custom ? tr("назва моделі на сервері", "model name on the server")
+                                                                          : model.aiProvider.defaultModel))
                     }
-                    SecureField(keyLabel, text: entry(\.aiKeys), prompt: Text(keyPrompt))
-                    TextField(tr("Модель", "Model"), text: entry(\.aiModels),
-                              prompt: Text(model.aiProvider == .custom ? tr("назва моделі на сервері", "model name on the server")
-                                                                      : model.aiProvider.defaultModel))
                 }
                 .id(model.aiProvider)
                 .autocorrectionDisabled()
@@ -496,6 +509,7 @@ private struct SpeechSettings: View {
 
     private var keyLabel: String {
         switch model.aiProvider {
+        case .apple: return ""
         case .anthropic: return tr("Ключ Claude API", "Claude API key")
         case .xai: return tr("Ключ xAI API", "xAI API key")
         case .openai: return tr("Ключ OpenAI API", "OpenAI API key")
@@ -505,6 +519,7 @@ private struct SpeechSettings: View {
 
     private var keyPrompt: String {
         switch model.aiProvider {
+        case .apple: return ""
         case .anthropic: return "sk-ant-…"
         case .xai: return "xai-…"
         case .openai: return "sk-…"
@@ -513,10 +528,20 @@ private struct SpeechSettings: View {
     }
 
     private var reportHint: String {
+        if model.aiProvider == .apple {
+            var text = tr("Apple Foundation Models читає розшифровку на цьому Маці. Аудіо й текст нікуди не надсилаються.",
+                          "Apple Foundation Models reads the transcript on this Mac. Audio and text are not sent anywhere.")
+            if let warn = AppleOnDevice.ukrainianWarning(forTranscriptLanguage: Prefs.language) {
+                text += " " + warn
+            }
+            return text
+        }
         let common = tr("Модель читає готову розшифровку й пише докладний звіт: усі обговорені питання, домовленості, хто що робить. Звук нікуди не йде, лише текст.",
                         "The model reads the finished transcript and writes a detailed report: every topic, agreements, who does what. Only text is sent, never audio.")
         let details: String
         switch model.aiProvider {
+        case .apple:
+            details = ""
         case .anthropic:
             details = tr("≈ $0,15–0,30 за годину розмови з типовою моделлю. Ключ: platform.claude.com → API keys.",
                          "About $0.15–0.30 per hour of talk with the default model. Key: platform.claude.com → API keys.")
