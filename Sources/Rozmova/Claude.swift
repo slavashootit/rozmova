@@ -1,29 +1,15 @@
 import Foundation
 
-/// The call report: Claude reads the finished transcript and writes a detailed follow-up,
-/// every question that came up, decisions, who does what. Saved as analysis.md next to the
-/// transcript. Needs a Claude API key (platform.claude.com → API keys); the transcript is sent
-/// to Anthropic, the audio never is.
+/// The call report: a language model reads the finished transcript and writes a detailed
+/// follow-up, every question that came up, decisions, who does what. Saved as analysis.md next to
+/// the transcript; the transcript is sent to the chosen provider, the audio never is.
+/// This is the Anthropic client (key: platform.claude.com → API keys) and the shared prompts.
 enum Claude {
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
-    static let model = "claude-opus-5-5"
+    static let defaultModel = "claude-opus-5-5"
 
-    static func apiKey() -> String? {
-        if let key = Keychain.get(Keychain.claudeKey), !key.isEmpty { return key }
-        return ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"]
-    }
-
-    struct Report {
-        let text: String
-        let inputTokens: Int
-        let outputTokens: Int
-        /// The answer hit the length limit; the tail is missing.
-        let truncated: Bool
-    }
-
-    static func analyze(transcript: String, participants: String) async throws -> Report {
-        guard let key = apiKey() else { throw ClaudeError.noKey }
-        let user = tr("""
+    static func userMessage(transcript: String, participants: String) -> String {
+        tr("""
         Учасники: \(participants)
 
         <transcript>
@@ -40,16 +26,24 @@ enum Claude {
 
         Write the report on this call following the rules. Write it in English.
         """)
-        let body: [String: Any] = [
+    }
+
+    static func analyze(user: String, model: String) async throws -> AIReport {
+        guard let key = AIProvider.anthropic.apiKey() else { throw ClaudeError.noKey }
+        var body: [String: Any] = [
             "model": model,
             "max_tokens": 64000,
             "stream": true,
-            "output_config": ["effort": "high"],
-            // A policy decline on one model is retried on another inside the same call.
-            "fallbacks": "default",
             "system": tr(systemPrompt, englishSystemPrompt),
             "messages": [["role": "user", "content": user]],
         ]
+        // A model typed in by hand may reject these, so they go with the default one only.
+        let isDefault = model == defaultModel
+        if isDefault {
+            body["output_config"] = ["effort": "high"]
+            // A policy decline on one model is retried on another inside the same call.
+            body["fallbacks"] = "default"
+        }
 
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
@@ -58,7 +52,9 @@ enum Claude {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key, forHTTPHeaderField: "x-api-key")
         request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        if isDefault {
+            request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         for attempt in 1...4 {
@@ -77,13 +73,14 @@ enum Claude {
                 }
                 throw ClaudeError.api(status, errorMessage(data))
             }
-            return try await read(bytes)
+            return try await read(bytes, model: model)
         }
         throw ClaudeError.api(529, tr("сервіс перевантажений, спробуй пізніше", "the service is overloaded, try again later"))
     }
 
     /// Server-sent events: text deltas make the report; message_delta carries the stop reason.
-    private static func read(_ bytes: URLSession.AsyncBytes) async throws -> Report {
+    private static func read(_ bytes: URLSession.AsyncBytes, model requested: String) async throws -> AIReport {
+        var model = requested
         var text = ""
         var input = 0
         var output = 0
@@ -95,8 +92,17 @@ enum Claude {
                   let type = json["type"] as? String else { continue }
             switch type {
             case "message_start":
-                let usage = (json["message"] as? [String: Any])?["usage"] as? [String: Any]
+                let message = json["message"] as? [String: Any]
+                model = message?["model"] as? String ?? model
+                let usage = message?["usage"] as? [String: Any]
                 input = usage?["input_tokens"] as? Int ?? 0
+            case "content_block_start":
+                // A fallback in the middle of the answer: another model takes over.
+                let block = json["content_block"] as? [String: Any]
+                if block?["type"] as? String == "fallback",
+                   let next = (block?["to"] as? [String: Any])?["model"] as? String {
+                    model = next
+                }
             case "content_block_delta":
                 let delta = json["delta"] as? [String: Any]
                 if delta?["type"] as? String == "text_delta", let piece = delta?["text"] as? String {
@@ -119,7 +125,7 @@ enum Claude {
         if stop == "refusal" { throw ClaudeError.refused }
         let report = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !report.isEmpty else { throw ClaudeError.api(0, tr("порожня відповідь", "empty answer")) }
-        return Report(text: report, inputTokens: input, outputTokens: output, truncated: stop == "max_tokens")
+        return AIReport(text: report, model: model, inputTokens: input, outputTokens: output, truncated: stop == "max_tokens")
     }
 
     private static func errorMessage(_ data: Data) -> String {
@@ -129,7 +135,7 @@ enum Claude {
     }
 
     /// Price of Claude Opus 5.5: $4 per million input tokens, $20 per million output.
-    static func cost(_ report: Report) -> Double {
+    static func cost(_ report: AIReport) -> Double {
         Double(report.inputTokens) * 4 / 1_000_000 + Double(report.outputTokens) * 20 / 1_000_000
     }
 
@@ -263,18 +269,23 @@ final class Analyst: ObservableObject {
         do {
             let transcript = try String(contentsOf: layout.transcript, encoding: .utf8)
             let meta = try? SessionMeta.load(from: layout)
-            let report = try await Claude.analyze(transcript: transcript,
-                                                  participants: Self.participants(meta, layout: layout))
+            // Taken once: the settings may change while the report is being written.
+            let provider = AIProvider.current
+            let model = provider.model
+            let report = try await provider.analyze(transcript: transcript,
+                                                    participants: Self.participants(meta, layout: layout),
+                                                    model: model)
             let formatter = DateFormatter()
             formatter.dateFormat = "yyyy-MM-dd HH:mm"
-            var footer = "\n\n---\n_" + tr("Аналіз", "Analysis") + ": \(Claude.model), \(formatter.string(from: Date())), " +
-                String(format: "≈ $%.2f", Claude.cost(report)) + "_"
+            var details = ["\(report.model)", formatter.string(from: Date())]
+            if let cost = provider.cost(of: report, model: model) { details.append(String(format: "≈ $%.2f", cost)) }
+            var footer = "\n\n---\n_" + tr("Аналіз", "Analysis") + ": " + details.joined(separator: ", ") + "_"
             if report.truncated {
                 footer = "\n\n_" + tr("Звіт обірвано на ліміті довжини.", "The report was cut off at the length limit.") + "_" + footer
             }
             let file = Self.file(layout)
             try (report.text + footer + "\n").write(to: file, atomically: true, encoding: .utf8)
-            Log.info("Analysis \(id): \(report.inputTokens) in, \(report.outputTokens) out")
+            Log.info("Analysis \(id): \(report.model), \(report.inputTokens) in, \(report.outputTokens) out")
             version += 1
             return file
         } catch {

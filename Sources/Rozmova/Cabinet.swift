@@ -575,7 +575,7 @@ private struct CallDetail: View {
                         NSPasteboard.general.setString(call.clipboardText, forType: .string)
                     }
                 }
-                if !call.pieces.isEmpty, Claude.apiKey() != nil {
+                if !call.pieces.isEmpty, AIProvider.current.isReady {
                     Button(Analyst.load(call.layout) == nil ? tr("Зробити звіт про дзвінок", "Create Call Report") : tr("Зробити звіт заново", "Redo Report")) {
                         player.tab = .analysis
                         Task { await Analyst.shared.run(call.layout) }
@@ -1254,7 +1254,7 @@ enum Format {
 
 // MARK: - Analysis
 
-/// The Claude report for the call: every question discussed, decisions, who does what.
+/// The model's report on the call: every question discussed, decisions, who does what.
 private struct AnalysisView: View {
     let call: CallRecord
     @ObservedObject private var analyst = Analyst.shared
@@ -1268,8 +1268,8 @@ private struct AnalysisView: View {
             if running {
                 VStack(spacing: 10) {
                     ProgressView()
-                    Text(tr("Claude читає розшифровку й пише звіт. Для години розмови це 1–3 хвилини.",
-                            "Claude is reading the transcript and writing the report. An hour of talk takes 1–3 minutes."))
+                    Text(tr("\(AIProvider.current.name) читає розшифровку й пише звіт. Для години розмови це зазвичай кілька хвилин.",
+                            "\(AIProvider.current.name) is reading the transcript and writing the report. An hour of talk usually takes a few minutes."))
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1285,7 +1285,7 @@ private struct AnalysisView: View {
                             NSPasteboard.general.setString(report, forType: .string)
                         }
                         Button(tr("Відкрити .md", "Open .md")) { NSWorkspace.shared.open(Analyst.file(layout)) }
-                        if Claude.apiKey() != nil {
+                        if AIProvider.current.isReady {
                             Button(tr("Зробити заново", "Redo")) { Task { await analyst.run(layout) } }
                         }
                     }
@@ -1302,9 +1302,8 @@ private struct AnalysisView: View {
                     Image(systemName: "doc.text.magnifyingglass").font(.system(size: 30)).foregroundStyle(.secondary)
                     if call.pieces.isEmpty {
                         Text(tr("Немає розшифровки, тож аналізувати нічого.", "No transcript, so there is nothing to analyze.")).foregroundStyle(.secondary)
-                    } else if Claude.apiKey() == nil {
-                        Text(tr("Додай ключ Claude API в Налаштуваннях → Розшифровка, і тут з'явиться докладний звіт про дзвінок: усі питання, домовленості, хто що робить.",
-                                "Add a Claude API key in Settings → Speech to get a detailed call report here: every topic, agreements, who does what."))
+                    } else if !AIProvider.current.isReady {
+                        Text(AIProvider.current.setupHint)
                             .foregroundStyle(.secondary).multilineTextAlignment(.center)
                     } else {
                         Text(tr("Докладний звіт про дзвінок: усі обговорені питання, домовленості, хто що робить.",

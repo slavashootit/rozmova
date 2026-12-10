@@ -261,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let result = try await Pipeline.process(layout)
                 let body = [layout.name, result.note].compactMap { $0 }.joined(separator: "\n")
                 notifier.post(title: tr("Розшифровка готова", "Transcript ready"), body: body, file: result.file)
-                if result.note == nil, Prefs.autoAnalysis, Claude.apiKey() != nil {
+                if result.note == nil, Prefs.autoAnalysis, AIProvider.current.isReady {
                     cabinet.refresh()
                     if await Analyst.shared.run(layout) != nil {
                         notifier.post(title: tr("Звіт про дзвінок готовий", "Call report ready"), body: layout.name, file: result.file)

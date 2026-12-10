@@ -168,7 +168,29 @@ enum Prefs {
         set { defaults.set(newValue, forKey: "announcedVersion") }
     }
 
-    /// After each transcript, Claude writes the call report (needs a Claude API key).
+    /// Who writes the call report. Unset means Anthropic, as before there was a choice.
+    static var aiProvider: AIProvider {
+        get { AIProvider(rawValue: defaults.string(forKey: "aiProvider") ?? "") ?? .anthropic }
+        set { defaults.set(newValue.rawValue, forKey: "aiProvider") }
+    }
+
+    /// The model typed in for a provider; nil means its default.
+    static func aiModel(_ provider: AIProvider) -> String? {
+        let model = defaults.string(forKey: "aiModel.\(provider.rawValue)")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return model?.isEmpty == false ? model : nil
+    }
+
+    static func setAIModel(_ model: String, for provider: AIProvider) {
+        defaults.set(model, forKey: "aiModel.\(provider.rawValue)")
+    }
+
+    /// Base URL of the custom OpenAI-compatible server, e.g. http://127.0.0.1:11434/v1.
+    static var aiBaseURL: String {
+        get { defaults.string(forKey: "aiBaseURL")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+        set { defaults.set(newValue, forKey: "aiBaseURL") }
+    }
+
+    /// After each transcript, the chosen provider writes the call report (when it is set up).
     static var autoAnalysis: Bool {
         get { defaults.object(forKey: "autoAnalysis") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "autoAnalysis") }

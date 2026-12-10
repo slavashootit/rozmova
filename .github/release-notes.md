@@ -1,14 +1,10 @@
-## Що нового в 0.14.0
+## Що нового в 0.15.0
 
-- **Англійський інтерфейс.** Мова перемикається в Налаштування → «Записи» → «Мова інтерфейсу». Типово береться з мови macOS.
-- Звіт про дзвінок в англійському інтерфейсі пишеться англійською.
-- Звіт став коротшим: теми, хто що робить, відкриті питання.
+- **Звіт про дзвінок може писати різна нейронка.** Anthropic (як і раніше, типово), xAI Grok, OpenAI або будь-який OpenAI-сумісний сервер, зокрема локальний. Налаштування → «Розпізнавання» → «Звіт про дзвінок», у кожного провайдера свій ключ.
 
-## What's new in 0.14.0
+## What's new in 0.15.0
 
-- **English interface.** Settings → Recordings → Interface language. By default it follows your macOS language.
-- With the English interface, call reports are written in English.
-- Reports are shorter: topics, who does what, open questions.
+- **Pick who writes the call report.** Anthropic (still the default), xAI Grok, OpenAI, or any OpenAI-compatible server, local ones included. Settings → Speech → Call report; each provider keeps its own key.
 
 **Install:** drag Rozmova into Applications, or run `curl -fsSL https://slavashootit.github.io/rozmova/install.sh | bash`. The app is not notarized: on first launch open System Settings → Privacy & Security → Open Anyway.
 

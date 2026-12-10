@@ -77,9 +77,25 @@ final class SettingsModel: ObservableObject {
         didSet { if !loading { Keychain.set(groqKey.trimmingCharacters(in: .whitespacesAndNewlines), for: Keychain.groqKey) } }
     }
 
-    @Published var claudeKey = "" {
-        didSet { if !loading { Keychain.set(claudeKey.trimmingCharacters(in: .whitespacesAndNewlines), for: Keychain.claudeKey) } }
+    @Published var aiProvider = AIProvider.anthropic { didSet { if !loading { Prefs.aiProvider = aiProvider } } }
+    /// Only a changed entry is written, so one provider's field never touches another's key.
+    @Published var aiKeys: [AIProvider: String] = [:] {
+        didSet {
+            guard !loading else { return }
+            for provider in AIProvider.allCases where aiKeys[provider] != oldValue[provider] {
+                Keychain.set(aiKeys[provider]?.trimmingCharacters(in: .whitespacesAndNewlines), for: provider.keychainAccount)
+            }
+        }
     }
+    @Published var aiModels: [AIProvider: String] = [:] {
+        didSet {
+            guard !loading else { return }
+            for provider in AIProvider.allCases where aiModels[provider] != oldValue[provider] {
+                Prefs.setAIModel(aiModels[provider] ?? "", for: provider)
+            }
+        }
+    }
+    @Published var aiBaseURL = "" { didSet { if !loading { Prefs.aiBaseURL = aiBaseURL } } }
     @Published var autoAnalysis = true { didSet { if !loading { Prefs.autoAnalysis = autoAnalysis } } }
 
     func reload() {
@@ -103,7 +119,10 @@ final class SettingsModel: ObservableObject {
         language = Prefs.language
         groqModel = Prefs.groqModel
         groqKey = Keychain.get(Keychain.groqKey) ?? ""
-        claudeKey = Keychain.get(Keychain.claudeKey) ?? ""
+        aiProvider = Prefs.aiProvider
+        aiKeys = Dictionary(uniqueKeysWithValues: AIProvider.allCases.map { ($0, Keychain.get($0.keychainAccount) ?? "") })
+        aiModels = Dictionary(uniqueKeysWithValues: AIProvider.allCases.map { ($0, Prefs.aiModel($0) ?? "") })
+        aiBaseURL = Prefs.aiBaseURL
         autoAnalysis = Prefs.autoAnalysis
     }
 
@@ -441,22 +460,74 @@ private struct SpeechSettings: View {
                 }
             }
             Section {
-                SecureField(tr("Ключ Claude API", "Claude API key"), text: $model.claudeKey, prompt: Text("sk-ant-…"))
+                Picker(tr("Хто пише звіт", "Report written by"), selection: $model.aiProvider) {
+                    ForEach(AIProvider.allCases) { provider in
+                        Text(provider.title).tag(provider)
+                    }
+                }
+                // A new field for each provider, so typed text never carries over to another.
+                Group {
+                    if model.aiProvider == .custom {
+                        TextField(tr("Адреса (base URL)", "Base URL"), text: $model.aiBaseURL,
+                                  prompt: Text("http://127.0.0.1:11434/v1"))
+                    }
+                    SecureField(keyLabel, text: entry(\.aiKeys), prompt: Text(keyPrompt))
+                    TextField(tr("Модель", "Model"), text: entry(\.aiModels),
+                              prompt: Text(model.aiProvider == .custom ? tr("назва моделі на сервері", "model name on the server")
+                                                                      : model.aiProvider.defaultModel))
+                }
+                .id(model.aiProvider)
+                .autocorrectionDisabled()
                 Toggle(tr("Аналіз після кожного дзвінка", "Analyze after every call"), isOn: $model.autoAnalysis)
             } header: {
                 Text(tr("Звіт про дзвінок", "Call report"))
             } footer: {
-                Hint(tr("""
-                Claude читає готову розшифровку й пише докладний звіт: усі обговорені питання, \
-                домовленості, хто що робить. Звук нікуди не йде, лише текст. ≈ $0,15–0,30 за годину \
-                розмови. Ключ: platform.claude.com → API keys. Зберігається в Keychain.
-                """, """
-                Claude reads the finished transcript and writes a detailed report: every topic, \
-                agreements, who does what. Only text is sent, never audio. About $0.15–0.30 per hour \
-                of talk. Key: platform.claude.com → API keys. Stored in Keychain.
-                """))
+                Hint(reportHint)
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func entry(_ values: ReferenceWritableKeyPath<SettingsModel, [AIProvider: String]>) -> Binding<String> {
+        let provider = model.aiProvider
+        return Binding(get: { model[keyPath: values][provider] ?? "" },
+                       set: { model[keyPath: values][provider] = $0 })
+    }
+
+    private var keyLabel: String {
+        switch model.aiProvider {
+        case .anthropic: return tr("Ключ Claude API", "Claude API key")
+        case .xai: return tr("Ключ xAI API", "xAI API key")
+        case .openai: return tr("Ключ OpenAI API", "OpenAI API key")
+        case .custom: return tr("Ключ API (якщо потрібен)", "API key (if needed)")
+        }
+    }
+
+    private var keyPrompt: String {
+        switch model.aiProvider {
+        case .anthropic: return "sk-ant-…"
+        case .xai: return "xai-…"
+        case .openai: return "sk-…"
+        case .custom: return ""
+        }
+    }
+
+    private var reportHint: String {
+        let common = tr("Модель читає готову розшифровку й пише докладний звіт: усі обговорені питання, домовленості, хто що робить. Звук нікуди не йде, лише текст.",
+                        "The model reads the finished transcript and writes a detailed report: every topic, agreements, who does what. Only text is sent, never audio.")
+        let details: String
+        switch model.aiProvider {
+        case .anthropic:
+            details = tr("≈ $0,15–0,30 за годину розмови з типовою моделлю. Ключ: platform.claude.com → API keys.",
+                         "About $0.15–0.30 per hour of talk with the default model. Key: platform.claude.com → API keys.")
+        case .xai:
+            details = tr("Ключ: console.x.ai → API Keys.", "Key: console.x.ai → API Keys.")
+        case .openai:
+            details = tr("Ключ: platform.openai.com → API keys.", "Key: platform.openai.com → API keys.")
+        case .custom:
+            details = tr("Підійде будь-який сервер з OpenAI-сумісним chat/completions. Текст піде на вказану адресу; без https — лише для сервера на цьому Маці чи в локальній мережі.",
+                         "Any server with an OpenAI-compatible chat/completions works. The text goes to that address; without https only for a server on this Mac or the local network.")
+        }
+        return "\(common) \(details) " + tr("Ключ зберігається в Keychain.", "The key is stored in Keychain.")
     }
 }

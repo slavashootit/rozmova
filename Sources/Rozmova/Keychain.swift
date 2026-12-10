@@ -5,6 +5,9 @@ import Security
 enum Keychain {
     static let groqKey = "groq-api-key"
     static let claudeKey = "claude-api-key"
+    static let xaiKey = "xai-api-key"
+    static let openAIKey = "openai-api-key"
+    static let customAIKey = "custom-ai-api-key"
     private static let service = "com.slava.rozmova"
 
     static func get(_ account: String) -> String? {
