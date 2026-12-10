@@ -712,14 +712,17 @@ private struct BookmarkList: View {
                     .font(.subheadline.weight(.semibold))
             }
             .accessibilityElement(children: .combine)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, cluster in
-                        clusterRow(cluster)
-                    }
+            // A scroll view takes all the height offered, so use one only for a long list.
+            let list = VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, cluster in
+                    clusterRow(cluster)
                 }
             }
-            .frame(maxHeight: rows.count > 3 ? 116 : nil)
+            if rows.count > 3 {
+                ScrollView { list }.frame(height: 116)
+            } else {
+                list
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
