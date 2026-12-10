@@ -2,10 +2,11 @@ import AppKit
 import Foundation
 
 /// Self-update from GitHub Releases.
-/// Checks `releases/latest` at launch and every 6 hours; when a newer version is out, the app shows
-/// "Є оновлення" with a button. Installing downloads the release .zip, checks it is really this app,
-/// keeps the same code signature (so macOS does not drop Microphone / Accessibility permissions),
-/// swaps the bundle in place and relaunches.
+/// AppDelegate checks `releases/latest` at launch and once a day; when a newer version is out, the
+/// menu shows "Є оновлення". Installing downloads the release .dmg/.zip, checks it is really this
+/// app, keeps the same code signature (so macOS does not drop Microphone / Screen Recording
+/// permissions), swaps the bundle in place and relaunches.
+/// `start()` (6-hour timer) is unused by Rozmova; the app drives `check()` itself.
 /// Same file in every Mac app of ours; only `Config` differs.
 @MainActor
 final class Updater: ObservableObject {
