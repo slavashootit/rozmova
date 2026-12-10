@@ -228,7 +228,7 @@
       <div class="card"><div class="ic">🗣️</div><h3>Recognizes people by voice</h3><p>Name a speaker and Rozmova learns that voice across calls. It labels people by itself only when it is confident; if a voice is merely similar, it suggests the name.</p></div>
       <div class="card"><div class="ic">👥</div><h3>People page</h3><p>See which recordings taught the app each voice. Rename, merge two into one, remove a wrong sample, open all calls with that person.</p></div>
       <div class="card"><div class="ic">🧠</div><h3>Transcribes on your Mac</h3><p>NVIDIA Parakeet on the Neural Engine: 25 European languages, English included. Free and offline. Groq is there if you prefer the cloud.</p></div>
-      <div class="card"><div class="ic">📝</div><h3>Optional AI report</h3><p>Add your own AI model API key to get a short report: topics, who does what, open questions.</p></div>
+      <div class="card"><div class="ic">📝</div><h3>Optional AI report</h3><p>Grok, OpenAI, Claude or your own OpenAI-compatible server writes a short report: topics, who does what, open questions. You bring the key.</p></div>
       <div class="card"><div class="ic">🖥️</div><h3>Screen recording</h3><p>30 fps with call audio. Main display, another monitor, or just the Zoom or Meet window.</p></div>
       <div class="card"><div class="ic">🗂️</div><h3>My calls</h3><p>Every conversation in one window. Search across all transcripts jumps to the exact line; copy a transcript with names and timestamps in one click.</p></div>
       <div class="card"><div class="ic">📊</div><h3>Stats without language models</h3><p>Who talked how much, your pace, questions, interruptions, pauses, filler words. Weekly, monthly, yearly and all-time overviews.</p></div>
@@ -341,7 +341,6 @@
     <p class="sub">Directions we want to work on. Plans, with no promised dates.</p>
     <div class="grid">
       <div class="card"><h3>On-device summaries</h3><p>A short recap and action items with no keys and no internet.</p></div>
-      <div class="card"><h3>A choice of report model</h3><p>Pick the cloud model that writes the report, Grok included.</p></div>
       <div class="card"><h3>More interface languages</h3><p>Translations beyond English and Ukrainian.</p></div>
       <div class="card"><h3>Apple notarization</h3><p>So the app opens without the macOS warning.</p></div>
     </div>
@@ -365,7 +364,7 @@
   <div class="wrap">
     <h2>FAQ</h2>
     <details><summary>Why does macOS say the app can’t be opened?</summary><p>Rozmova is free and has no paid Apple developer certificate, so it is not notarized. Open it once via System Settings → Privacy &amp; Security → Open Anyway, or run <code>xattr -dr com.apple.quarantine /Applications/Rozmova.app</code>.</p></details>
-    <details><summary>Does anything go online?</summary><p>With the default Parakeet engine, recognition runs on your Mac; the model is downloaded once. The app also checks GitHub for updates. If you choose Groq, audio is sent to Groq with your key. If you add an AI API key for reports, the transcript text is sent to the model provider (currently Anthropic).</p></details>
+    <details><summary>Does anything go online?</summary><p>With the default Parakeet engine, recognition runs on your Mac; the model is downloaded once. The app also checks GitHub for updates. If you choose Groq, audio is sent to Groq with your key. If you add an AI API key for reports, the transcript text is sent to the model provider you picked: xAI, OpenAI, Anthropic or your own server.</p></details>
     <details><summary>Why Calendar access?</summary><p>It is optional. With it, meetings appear next to your calls and a call made during an event takes its name. Calendar is read-only.</p></details>
     <details><summary>The other side is not recorded</summary><p>Allow Screen &amp; System Audio Recording in System Settings → Privacy &amp; Security, then restart Rozmova.</p></details>
     <details><summary>The panel pops up when I dictate</summary><p>Popular dictation apps are ignored already. For others click “Not a call” in the panel.</p></details>
