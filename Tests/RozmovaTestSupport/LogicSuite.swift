@@ -64,7 +64,10 @@ public enum LogicSuite {
         check("apple.chunk", appleChunk)
         check("apple.ukrainianGate", appleUkrainianGate)
         check("reminders.parseTasks", remindersParseTasks)
+        check("reminders.parseDueDate", remindersParseDueDate)
         check("ask.retrieve", askRetrieve)
+        check("ask.fitPassages", askFitPassages)
+        check("ai.userMessageBlankLine", aiUserMessageBlankLine)
         return failures
     }
 
@@ -622,9 +625,10 @@ public enum LogicSuite {
     private static func appleChunk() throws {
         try expectEqual(AppleOnDevice.chunk("hello", size: 100), ["hello"])
         let long = String(repeating: "line\n", count: 2_000)
-        let parts = AppleOnDevice.chunk(long, size: 500)
+        let parts = AppleOnDevice.chunk(long, size: AppleOnDevice.chunkCharacters)
         try expect(parts.count > 1, "should split long text")
-        try expect(parts.allSatisfy { $0.count <= 500 }, "each chunk within size")
+        try expect(parts.allSatisfy { $0.count <= AppleOnDevice.chunkCharacters }, "each chunk within size")
+        try expectEqual(AppleOnDevice.chunkCharacters, 2_500)
     }
 
     private static func appleUkrainianGate() throws {
@@ -644,6 +648,19 @@ public enum LogicSuite {
         try expect(tasks[0].due != nil, "due parsed")
     }
 
+    private static func remindersParseDueDate() throws {
+        let due = RemindersExport.parseDueDate("2026-12-15")
+        try expect(due != nil, "parsed")
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due!)
+        try expectEqual(parts.year, 2026)
+        try expectEqual(parts.month, 12)
+        try expectEqual(parts.day, 15)
+        try expectEqual(parts.hour, 0)
+        try expectEqual(parts.minute, 0)
+        // Not UTC midnight shifted into another local day for typical time zones.
+        try expect(RemindersExport.parseDueDate("not-a-date") == nil, "bad")
+    }
+
     private static func askRetrieve() throws {
         let meta = SessionMeta(app: "Zoom", title: "Бюджет з Оленою", started: Date(),
                                duration: 60, language: "uk", hasScreen: false)
@@ -654,5 +671,27 @@ public enum LogicSuite {
         let hits = AskCalls.retrieve(query: "бюджет Олена", calls: [call])
         try expect(!hits.isEmpty, "should find budget talk")
         try expect(AskCalls.tokenize("a b").count == 0 || AskCalls.tokenize("ab cd").count == 2, "tokenize")
+    }
+
+    private static func askFitPassages() throws {
+        let hits = (0..<20).map { i in
+            AskCalls.Hit(callID: "c", callTitle: "Call", start: Double(i), speaker: "Я",
+                         text: String(repeating: "x", count: 200), score: Double(20 - i))
+        }
+        let packed = AppleOnDevice.fitPassages(hits, budget: 500)
+        try expect(!packed.isEmpty, "at least one")
+        try expect(packed.count < hits.count, "budget trims")
+        let used = packed.map { "[\($0.callTitle)] \($0.text)" }.joined().count
+        try expect(used <= 500 + 100, "roughly within budget")
+    }
+
+    private static func aiUserMessageBlankLine() throws {
+        let message = Claude.userMessage(transcript: "Hi", participants: "Me")
+        try expect(message.contains("</transcript>\n\n"), "blank line before write-report instruction")
+        try expect(message.contains("Напиши звіт") || message.contains("Write the report"), "tail present")
+        let withMoments = Claude.userMessage(transcript: "Hi", participants: "Me",
+                                             importantMoments: "\n\n<important_moments>\nx\n</important_moments>\n")
+        try expect(withMoments.contains("<important_moments>"), "moments kept")
+        try expect(withMoments.contains("Напиши звіт") || withMoments.contains("Write the report"), "tail after moments")
     }
 }
