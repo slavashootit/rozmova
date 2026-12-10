@@ -143,15 +143,28 @@ enum CallExport {
         return cues
     }
 
-    /// Pack words into cue payloads of at most two 42-char lines. Never drops words.
+    /// Pack words into cue payloads of at most two 42-char lines. Never drops text.
     static func cueTexts(from text: String) -> [String] {
         let words = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
         guard !words.isEmpty else { return [] }
+        // Oversized tokens are split so nothing is truncated away.
+        var pieces: [String] = []
+        for word in words {
+            if word.count <= subtitleLineLimit {
+                pieces.append(word)
+            } else {
+                var rest = word
+                while !rest.isEmpty {
+                    let end = rest.index(rest.startIndex, offsetBy: subtitleLineLimit, limitedBy: rest.endIndex) ?? rest.endIndex
+                    pieces.append(String(rest[..<end]))
+                    rest = String(rest[end...])
+                }
+            }
+        }
         var cues: [String] = []
         var lines: [String] = []
         var current = ""
-        for word in words {
-            let piece = word.count > subtitleLineLimit ? String(word.prefix(subtitleLineLimit)) : word
+        for piece in pieces {
             let candidate = current.isEmpty ? piece : current + " " + piece
             if candidate.count <= subtitleLineLimit {
                 current = candidate
