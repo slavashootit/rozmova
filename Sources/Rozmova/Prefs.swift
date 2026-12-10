@@ -168,13 +168,16 @@ enum Prefs {
         set { defaults.set(newValue, forKey: "announcedVersion") }
     }
 
-    /// Who writes the call report. Unset: Apple on-device if ready and no cloud key, else Anthropic.
+    /// Who writes the call report. Unset once → persist preferred default so SwiftUI redraws
+    /// never re-hit Keychain / Foundation Models on every body evaluation.
     static var aiProvider: AIProvider {
         get {
             if let raw = defaults.string(forKey: "aiProvider"), let value = AIProvider(rawValue: raw) {
                 return value
             }
-            return AIProvider.preferredDefault() == .apple ? .apple : .anthropic
+            let chosen: AIProvider = AIProvider.preferredDefault() == .apple ? .apple : .anthropic
+            defaults.set(chosen.rawValue, forKey: "aiProvider")
+            return chosen
         }
         set { defaults.set(newValue.rawValue, forKey: "aiProvider") }
     }
