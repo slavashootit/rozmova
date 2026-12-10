@@ -126,6 +126,10 @@ cd rozmova
 
 **Tell people the call is being recorded.** In many countries the law requires it.
 
+## Contributing & docs
+
+[Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+
 ## License
 
 [MIT](LICENSE) © 2026 Viacheslav Yermolenko

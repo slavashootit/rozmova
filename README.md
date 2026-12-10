@@ -201,6 +201,10 @@ open -n --env ROZMOVA_HOME=/шлях/до/демо-теки /Applications/Rozmov
 
 **Попереджай людей, що дзвінок записується.** У багатьох країнах це вимога закону.
 
+## Для розробників
+
+[Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+
 ## Ліцензія
 
 [MIT](LICENSE) © 2026 Viacheslav Yermolenko

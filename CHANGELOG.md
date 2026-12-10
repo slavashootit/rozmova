@@ -1,0 +1,75 @@
+# Changelog
+
+All notable releases of Rozmova. Versions match Git tags (`v*`) on `main`.
+Dates are taken from the tagged commits.
+
+## [Unreleased]
+
+- Test suite (`LogicSuite`) and `RozmovaCore` library extract for contributors
+- Forget voice samples when a call is fully deleted
+- Notify when the microphone fails to restart mid-call
+- Clearer Groq “missing key” hint (Settings → Speech)
+- Open-source hygiene docs (CONTRIBUTING, SECURITY, CoC, templates, architecture)
+
+## [0.15.0] — 2026-12-10
+
+- Choice of AI provider for the call report: Anthropic (default), xAI Grok, OpenAI, or a custom OpenAI-compatible server
+- Site: current features and roadmap in both languages; neutral AI model wording
+
+## [0.14.0] — 2026-12-10
+
+- English interface and English site
+- Shorter call-report prompt (topics, who does what, open questions)
+- English README
+
+## [0.13.0] — 2026-12-01
+
+- Call report written by Claude (transcript only; audio stays local)
+- Cleaner Ukrainian transcripts; Ukrainian transcription by default
+
+## [0.12.3] — 2026-11-20
+
+- Readable recording indicator and timer in the menu bar
+
+## [0.12.2] — 2026-11-20
+
+- One-click self-update from GitHub Releases
+
+## [0.12.1] — 2026-11-20
+
+- Dock icon while a window is open; Cmd+W closes the window
+
+## [0.12.0] — 2026-11-17
+
+- People page and voice memory across calls (sure / maybe / unknown)
+- Overview, calendar, search, capture source, copy transcript
+- New icon and menu bar states; demo data folder for development
+- Site, README and release notes refresh
+
+## [0.11.0] — 2026-10-11
+
+- Voices across calls, online meeting helpers, global shortcut, update checks
+- Search and capture-source options
+- Site / README / release notes
+
+## [0.10.0] — 2026-10-11
+
+- Calendar of calls with macOS Calendar meetings
+- Site calendar section; README and release notes
+
+## [0.9.0] — 2026-10-11
+
+- First public line: call recorder for macOS with local transcription and statistics
+- Website on GitHub Pages and one-line install
+
+[Unreleased]: https://github.com/slavashootit/rozmova/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/slavashootit/rozmova/compare/v0.14.0...v0.15.0
+[0.14.0]: https://github.com/slavashootit/rozmova/compare/v0.13.0...v0.14.0
+[0.13.0]: https://github.com/slavashootit/rozmova/compare/v0.12.3...v0.13.0
+[0.12.3]: https://github.com/slavashootit/rozmova/compare/v0.12.2...v0.12.3
+[0.12.2]: https://github.com/slavashootit/rozmova/compare/v0.12.1...v0.12.2
+[0.12.1]: https://github.com/slavashootit/rozmova/compare/v0.12.0...v0.12.1
+[0.12.0]: https://github.com/slavashootit/rozmova/compare/v0.11.0...v0.12.0
+[0.11.0]: https://github.com/slavashootit/rozmova/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/slavashootit/rozmova/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/slavashootit/rozmova/releases/tag/v0.9.0

@@ -1,0 +1,53 @@
+# Security Policy
+
+## What Rozmova keeps on your Mac
+
+By design, call recordings, separate audio tracks, transcripts, voice prints and
+statistics stay in folders on your Mac (Documents/Calls by default for media;
+`~/Library/Application Support/Rozmova/` for History, Raw tracks and People).
+They are not uploaded for transcription when you use the default **Parakeet**
+engine (on-device via FluidAudio / Neural Engine).
+
+## What can leave the Mac
+
+Only when you turn the feature on and provide credentials:
+
+| Feature | Destination | What is sent |
+|---------|-------------|--------------|
+| Transcription with **Groq** | `api.groq.com` | Audio chunks of the call |
+| Call report (**Anthropic / xAI / OpenAI / custom**) | The provider you chose (or your own OpenAI-compatible server) | The **transcript text** (and participant labels). Audio is not sent. |
+| Update check | `api.github.com` | App version check; download of the release DMG if you install an update |
+| First Parakeet run | FluidAudio’s model download URL | Model weights (~0.6 GB), once, cached locally |
+
+API keys are stored in the macOS Keychain (`service` `com.slava.rozmova`), not in
+project files. Never commit keys, `.env` files or Keychain dumps.
+
+Calendar access (optional) reads EventKit locally for meeting titles and
+reminders; event data is not sent to Rozmova servers (there are none).
+
+## Supported versions
+
+Security fixes are applied on the `next` development branch and shipped in
+GitHub Releases from `main`. Please use the latest release when reporting
+issues.
+
+## Reporting a vulnerability
+
+Please **do not** open a public GitHub issue for security problems.
+
+1. Prefer a [private GitHub security advisory](https://github.com/slavashootit/rozmova/security/advisories/new) on this repository, or
+2. Contact the maintainer privately via GitHub ([@slavashootit](https://github.com/slavashootit)).
+
+Include steps to reproduce, affected version, and impact (e.g. unexpected
+network traffic, Keychain misuse, path traversal in recording folders). You
+should hear back within a reasonable time; please allow a few days before
+follow-up.
+
+## Permissions the app asks for
+
+- **Microphone** — your side of the call  
+- **Screen & System Audio Recording** — the other side (and optional screen)  
+- **Notifications** — “recording saved”, transcript ready, update available  
+- **Calendar** (optional) — name calls from meetings, remind before online events  
+
+Changing a permission in System Settings usually requires relaunching Rozmova.
