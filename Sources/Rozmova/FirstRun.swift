@@ -148,13 +148,23 @@ final class FirstRunModel: ObservableObject {
             }
 
             var tapBox: AnyObject?
+            var waitingForPermission = false
             if #available(macOS 14.2, *) {
                 do {
                     let writer = try TrackWriter(url: dir.appendingPathComponent("sys.m4a"), origin: origin)
                     let capture = ProcessTapCapture(audio: writer, origin: origin, bundlePrefix: nil)
-                    try await capture.start()
-                    capture.resetPeakMeter()
-                    tapBox = capture
+                    // The permission window can hold this call for as long as it stays open.
+                    let starting = Task { try await capture.start() }
+                    switch await Deadline.run(seconds: 15, starting) {
+                    case .success:
+                        capture.resetPeakMeter()
+                        tapBox = capture
+                    case .failure(let error):
+                        throw error
+                    case nil:
+                        await capture.stop()
+                        waitingForPermission = true
+                    }
                 } catch {
                     Log.info("First-run tap: \(error.localizedDescription)")
                     status = tr("Системний звук: \(error.localizedDescription)",
@@ -185,7 +195,10 @@ final class FirstRunModel: ObservableObject {
             let sysPass = peakSys >= Self.levelPass
             testPassed = micPass && sysPass
             testing = false
-            if testPassed {
+            if waitingForPermission {
+                status = tr("macOS чекає на дозвіл записувати системний звук. Натисни «Дозволити» в системному вікні й запусти перевірку ще раз.",
+                            "macOS is waiting for permission to record system audio. Click “Allow” in the system window and run the check again.")
+            } else if testPassed {
                 status = tr("Обидві сторони чути — готово.", "Both sides are audible — you're set.")
             } else if micPass, !sysPass {
                 status = tr("Мікрофон ок, а системний звук тихий. Увімкни будь-який звук на Маці (музику, ролик) і натисни перевірку знову — або перевір дозвіл System Audio Recording Only.",
