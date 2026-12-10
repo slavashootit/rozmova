@@ -18,9 +18,10 @@ Core Audio (which processes hold the mic)
                                       │
                  ┌────────────────────┼────────────────────┐
                  ▼                    ▼                    ▼
-           MicRecorder          SystemCapture         optional screen
-           → TrackWriter        → TrackWriter         → ScreenWriter
-           .raw/mic.m4a         .raw/system.m4a       .raw/screen.mp4
+           MicRecorder     ProcessTapCapture          SystemCapture
+           → TrackWriter   (audio-only, 14.2+)        (screen on) /
+           .raw/mic.m4a    or SystemCapture           ScreenWriter
+                           → .raw/system.m4a
                                       │
                                       ▼ stop
                                    Mixdown
@@ -44,7 +45,7 @@ Core Audio (which processes hold the mic)
 |------|----------------|
 | Menu bar / lifecycle | `AppDelegate`, `HotKey`, `CallPrompt`, `DockPresence`, `Notifier`, `Updater` |
 | Call detection | `CallDetector`, `MicUsers`, `KnownApps` |
-| Recording | `RecordingSession`, `MicRecorder`, `SystemCapture`, `TrackWriter`, `Mixdown` |
+| Recording | `RecordingSession`, `MicRecorder`, `ProcessTapCapture` (audio-only), `SystemCapture` (screen), `TrackWriter`, `Mixdown` |
 | Post-call | `Pipeline`, `Transcriber`, `Parakeet`, `Groq`, `Voices`, `Transcript` |
 | Speaker memory | `People`, `VoiceBook` → `People/people.json` |
 | Library UI | `CallLibrary`, `Cabinet`, `CalendarView`, `Stats` / `Overview` |

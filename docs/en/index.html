@@ -354,7 +354,7 @@
     <ol class="steps">
       <li><b>Download and drag into Applications</b><span>Open <code>Rozmova.dmg</code> and drag Rozmova onto Applications, or use the one-line command at the top.</span></li>
       <li><b>First launch</b><span>The app is not notarized by Apple, so macOS blocks it at first. System Settings → Privacy &amp; Security → Open Anyway. Or: <code>xattr -dr com.apple.quarantine /Applications/Rozmova.app</code></span></li>
-      <li><b>Permissions</b><span>Microphone for your voice. Screen &amp; System Audio Recording for the other side (macOS asks on the first recording; then restart the app). Notifications, and optionally Calendar.</span></li>
+      <li><b>Permissions</b><span>Microphone for your voice. For the other side without screen — System Audio Recording Only under Screen &amp; System Audio Recording (macOS asks on the first audio-only recording; then restart). Full screen permission only if you also record the screen. Notifications, and optionally Calendar.</span></li>
       <li><b>Use it</b><span>An icon appears in the menu bar. Start any call and Rozmova asks whether to record. The first transcription downloads the model once, about 0.6 GB.</span></li>
     </ol>
   </div>
@@ -366,7 +366,7 @@
     <details><summary>Why does macOS say the app can’t be opened?</summary><p>Rozmova is free and has no paid Apple developer certificate, so it is not notarized. Open it once via System Settings → Privacy &amp; Security → Open Anyway, or run <code>xattr -dr com.apple.quarantine /Applications/Rozmova.app</code>.</p></details>
     <details><summary>Does anything go online?</summary><p>With the default Parakeet engine, recognition runs on your Mac; the model is downloaded once. The app also checks GitHub for updates. If you choose Groq, audio is sent to Groq with your key. If you add an AI API key for reports, the transcript text is sent to the model provider you picked: xAI, OpenAI, Anthropic or your own server.</p></details>
     <details><summary>Why Calendar access?</summary><p>It is optional. With it, meetings appear next to your calls and a call made during an event takes its name. Calendar is read-only.</p></details>
-    <details><summary>The other side is not recorded</summary><p>Allow Screen &amp; System Audio Recording in System Settings → Privacy &amp; Security, then restart Rozmova.</p></details>
+    <details><summary>The other side is not recorded</summary><p>For audio-only recording, allow System Audio Recording Only: System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording → enable Rozmova there, then restart. If you also record the screen, allow the full Screen &amp; System Audio Recording permission.</p></details>
     <details><summary>The panel pops up when I dictate</summary><p>Popular dictation apps are ignored already. For others click “Not a call” in the panel.</p></details>
     <details><summary>Does it record while I am muted?</summary><p>Yes: Rozmova records the microphone directly, so the transcript may contain things the other side never heard.</p></details>
     <details><summary>How accurate is speaker separation?</summary><p>Your own voice is a separate track, so it is exact with headphones. Others are split by voice, which is a guess: similar voices can merge. You can fix mistakes on the People page.</p></details>

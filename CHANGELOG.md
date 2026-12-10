@@ -12,6 +12,8 @@ Dates are taken from the tagged commits.
 - Open-source hygiene docs (CONTRIBUTING, SECURITY, CoC, templates, architecture)
 - `scripts/list-ui-strings.swift` to export `tr()` pairs for translators
 - VoiceOver label on the menu-bar status item matches the menu status line
+- Audio-only recordings capture the call app via Core Audio process taps (macOS 14.2+), using
+  System Audio Recording Only instead of full screen permission; screen+audio still uses ScreenCaptureKit
 
 ## [0.15.0] — 2026-12-10
 

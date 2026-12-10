@@ -97,8 +97,10 @@ Written in Swift and SwiftUI. Menu-bar app with no Dock icon.
    ```bash
    xattr -dr com.apple.quarantine /Applications/Rozmova.app
    ```
-3. Allow **Microphone**, **Screen & System Audio Recording** (then restart the app),
-   **Notifications**, and optionally **Calendar**.
+3. Allow **Microphone**; for the other side without screen recording, allow **System Audio
+   Recording Only** (under Screen & System Audio Recording — macOS asks on the first audio-only
+   recording; restart after changing it). Full **Screen & System Audio Recording** is needed only
+   when you also record the screen. Also allow **Notifications**, and optionally **Calendar**.
 
 The first transcription downloads the speech model once, about 0.6 GB.
 

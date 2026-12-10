@@ -46,7 +46,9 @@ follow-up.
 ## Permissions the app asks for
 
 - **Microphone** — your side of the call  
-- **Screen & System Audio Recording** — the other side (and optional screen)  
+- **System Audio Recording Only** (under Screen & System Audio Recording) — the other side when
+  recording audio only (Core Audio process tap, macOS 14.2+); does not capture the screen  
+- **Screen & System Audio Recording** — only when you also record the screen (ScreenCaptureKit)  
 - **Notifications** — “recording saved”, transcript ready, update available  
 - **Calendar** (optional) — name calls from meetings, remind before online events  
 
