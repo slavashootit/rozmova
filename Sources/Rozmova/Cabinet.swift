@@ -238,9 +238,9 @@ private struct AskPage: View {
                                 library.selection = hit.callID
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("\(hit.callTitle) · \(Timecode.string(hit.start))")
+                                    Text(hit.source)
                                         .font(.callout.weight(.semibold))
-                                    Text("\(hit.speaker): \(hit.text)")
+                                    Text(hit.isReport ? hit.text : "\(hit.speaker): \(hit.text)")
                                         .font(.callout)
                                         .lineLimit(2)
                                         .foregroundStyle(.secondary)

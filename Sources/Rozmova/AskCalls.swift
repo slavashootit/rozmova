@@ -13,6 +13,13 @@ enum AskCalls {
         var speaker: String
         var text: String
         var score: Double
+        /// From the written report of the call, not a replica: it has no moment in the recording.
+        var isReport = false
+
+        /// "Call · 00:12:03", or "Call · report".
+        var source: String {
+            "\(callTitle) · " + (isReport ? tr("звіт", "report") : Timecode.string(start))
+        }
     }
 
     struct Answer: Equatable {
@@ -38,13 +45,19 @@ enum AskCalls {
             // The written report names the topic of a call in words nobody said out loud.
             let reportURL = call.layout.history.appendingPathComponent("analysis.md")
             if let report = try? String(contentsOf: reportURL, encoding: .utf8) {
+                // Plain text: headings and emphasis marks are noise in a snippet.
                 let head = String(report.prefix(700))
+                    .replacingOccurrences(of: "**", with: "")
+                    .replacingOccurrences(of: "#", with: "")
+                    .split(whereSeparator: \.isNewline)
+                    .joined(separator: " ")
+                    .trimmingCharacters(in: .whitespaces)
                 let hay = head.lowercased()
                 let matched = tokens.filter { hay.contains($0) }.count
                 if matched > 0 {
                     reports.append(Hit(callID: call.id, callTitle: call.title, start: 0,
                                        speaker: tr("Звіт", "Report"), text: head,
-                                       score: Double(matched) * 1.5 + recency + titleBoost))
+                                       score: Double(matched) * 1.5 + recency + titleBoost, isReport: true))
                 }
             }
             for turn in call.turns {
@@ -105,7 +118,7 @@ enum AskCalls {
         }
         let packed = provider == .apple ? AppleOnDevice.fitPassages(hits) : Array(hits.prefix(8))
         let context = packed.map { hit in
-            "[\(hit.callTitle) @ \(Timecode.string(hit.start))] \(hit.speaker): \(hit.text)"
+            "[\(hit.source)] \(hit.speaker): \(hit.text)"
         }.joined(separator: "\n")
         let prompt = tr("""
             Питання користувача: \(query)
