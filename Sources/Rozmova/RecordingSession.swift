@@ -34,6 +34,8 @@ final class RecordingSession {
     /// Set when a meta.json write fails; AppDelegate surfaces it once.
     private(set) var metaSaveError: Error?
 
+    var lastBookmark: Double? { meta.bookmarks?.last }
+
     var elapsed: Double { CACurrentMediaTime() - origin }
 
     /// The call app, for recording its window / scoping the process tap.
@@ -148,10 +150,14 @@ final class RecordingSession {
         return meta
     }
 
-    /// Bookmark the current moment (seconds from session start).
-    func markMoment() {
+    /// Bookmark the current moment (seconds from session start). Returns the time, or nil when
+    /// it is a repeat of the last mark (a second press, or the shortcut firing twice).
+    @discardableResult
+    func markMoment() -> Double? {
         var marks = meta.bookmarks ?? []
-        marks.append(elapsed)
+        let now = elapsed
+        guard Bookmarks.isNew(now, after: marks.last) else { return nil }
+        marks.append(now)
         meta.bookmarks = marks
         do {
             try meta.save(to: layout)
@@ -159,6 +165,7 @@ final class RecordingSession {
             Log.info("Bookmark meta save failed: \(error.localizedDescription)")
             metaSaveError = error
         }
+        return now
     }
 
     /// <recordings>/Call_2026-10-11_21-15, with _2, _3... if that minute is taken anywhere.

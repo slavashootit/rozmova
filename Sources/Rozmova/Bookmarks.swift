@@ -2,6 +2,14 @@ import Foundation
 
 /// Pure helpers for "important moment" bookmarks stored as seconds from call start.
 enum Bookmarks {
+    /// Marks closer together than this are one moment.
+    static let minGap = 3.0
+
+    static func isNew(_ seconds: Double, after last: Double?) -> Bool {
+        guard let last else { return true }
+        return seconds - last >= minGap
+    }
+
     /// A turn covers a bookmark when the mark falls inside [start, end], or is within 1.5 s of start.
     static func turnIndex(at seconds: Double, in turns: [Segment]) -> Int? {
         guard !turns.isEmpty else { return nil }

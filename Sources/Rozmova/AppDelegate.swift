@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                         assetSuffix: ".dmg", preferredIdentity: "Kadr Dev"))
     private var hotKey: HotKey?
     private var markHotKey: HotKey?
+    private let markHUD = MarkHUD()
     /// Online meetings already announced, so each gets one reminder.
     private var remindedMeetings: Set<String> = []
 
@@ -407,8 +408,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func markMoment() {
         guard let session else { return }
-        session.markMoment()
-        NSSound.beep()
+        let mark = session.markMoment()
+        // A repeat still gets the card, so the press never feels ignored.
+        markHUD.show(at: mark ?? session.lastBookmark ?? session.elapsed)
         flashMenuBar()
     }
 

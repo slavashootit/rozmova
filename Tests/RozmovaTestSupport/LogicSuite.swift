@@ -48,6 +48,7 @@ public enum LogicSuite {
         check("misc.updater", miscUpdater)
         check("misc.calendar", miscCalendar)
         check("misc.knownApps", miscKnownApps)
+        check("bookmarks.noRepeats", bookmarksNoRepeats)
         check("tap.prefixMatching", tapPrefixMatching)
         check("tap.fallbackDecision", tapFallbackDecision)
         check("tap.hostSeconds", tapHostSeconds)
@@ -472,6 +473,13 @@ public enum LogicSuite {
         let layout = Layout(mediaFolder: URL(fileURLWithPath: "/tmp/Call_demo", isDirectory: true))
         try expectEqual(layout.name, "Call_demo")
         try expect(layout.mic.path.hasSuffix("mic.m4a"), "mic path")
+    }
+
+    private static func bookmarksNoRepeats() throws {
+        try expect(Bookmarks.isNew(10, after: nil), "first mark counts")
+        try expect(!Bookmarks.isNew(10.006, after: 10), "double fire is one mark")
+        try expect(!Bookmarks.isNew(12, after: 10), "second press within the gap is one mark")
+        try expect(Bookmarks.isNew(14, after: 10), "a later moment counts")
     }
 
     private static func miscKnownApps() throws {

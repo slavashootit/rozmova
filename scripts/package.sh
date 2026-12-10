@@ -17,7 +17,7 @@ rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Rozmova"
 cp Info.plist "$APP/Contents/Info.plist"
-cp -R Resources/en.lproj Resources/uk.lproj "$APP/Contents/Resources/"
+cp -R Resources/en.lproj Resources/uk.lproj Resources/mark.wav "$APP/Contents/Resources/"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 ./scripts/make-icon.sh "$APP/Contents/Resources/AppIcon.icns"
 
