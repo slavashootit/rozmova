@@ -159,6 +159,8 @@ final class CallLibrary: ObservableObject {
         reminderBusy = true
         reminderNote = ""
         reminderTasks = []
+        reminderListID = ""
+        let callCopy = call
         Task {
             let allowed = await RemindersExport.requestAccess()
             guard allowed else {
@@ -168,20 +170,26 @@ final class CallLibrary: ObservableObject {
                 }
                 return
             }
+            // Do not create the Rozmova list yet — only when the user presses Add.
+            let existingID = await Task.detached {
+                RemindersExport.existingRozmovaList()?.calendarIdentifier ?? ""
+            }.value
             do {
-                let list = try RemindersExport.defaultList()
-                let tasks = try await RemindersExport.extractTasks(for: call)
+                let tasks = try await RemindersExport.extractTasks(for: callCopy)
                 await MainActor.run {
-                    self.reminderListID = list.calendarIdentifier
-                    self.reminderTasks = tasks
+                    self.reminderListID = existingID
+                    self.reminderTasks = tasks.isEmpty
+                        ? [CallTaskDraft(who: "", what: "", due: nil)]
+                        : tasks
                     self.reminderBusy = false
                     if tasks.isEmpty {
-                        self.reminderNote = tr("Задач не знайдено. Можеш додати вручну в списку нижче — або зроби звіт і спробуй знову.",
-                                               "No tasks found. You can add some below — or create a report and try again.")
+                        self.reminderNote = tr("Автоматично задач не знайдено — допиши рядок нижче або натисни «+».",
+                                               "No tasks were extracted — fill in the row below or tap “+”.")
                     }
                 }
             } catch {
                 await MainActor.run {
+                    self.reminderTasks = [CallTaskDraft(who: "", what: "", due: nil)]
                     self.reminderBusy = false
                     self.reminderNote = error.localizedDescription
                 }
@@ -189,17 +197,33 @@ final class CallLibrary: ObservableObject {
         }
     }
 
+    func addBlankReminderTask() {
+        reminderTasks.append(CallTaskDraft(who: "", what: "", due: nil))
+    }
+
     func saveReminders(for call: CallRecord) {
+        let tasks = reminderTasks
+        let title = call.title
+        let date = call.meta.started
         reminderBusy = true
-        do {
-            try RemindersExport.add(tasks: reminderTasks, listID: reminderListID,
-                                    callTitle: call.title, callDate: call.meta.started)
-            reminderNote = tr("Додано в Нагадування.", "Added to Reminders.")
-            remindersOpen = false
-        } catch {
-            reminderNote = error.localizedDescription
+        reminderNote = ""
+        Task.detached(priority: .userInitiated) {
+            do {
+                let list = try RemindersExport.defaultList()
+                try RemindersExport.add(tasks: tasks, list: list, callTitle: title, callDate: date)
+                await MainActor.run {
+                    self.reminderListID = list.calendarIdentifier
+                    self.reminderNote = tr("Додано в Нагадування.", "Added to Reminders.")
+                    self.remindersOpen = false
+                    self.reminderBusy = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.reminderNote = error.localizedDescription
+                    self.reminderBusy = false
+                }
+            }
         }
-        reminderBusy = false
     }
 
     func reload() {

@@ -17,8 +17,13 @@ struct CallTaskDraft: Identifiable, Equatable {
 enum RemindersExport {
     static let listName = "Rozmova"
 
+    /// One store for the session — EventKit is not MainActor-safe to recreate on every call.
+    private static let sharedStore = EKEventStore()
+
+    static func store() -> EKEventStore { sharedStore }
+
     static func requestAccess() async -> Bool {
-        let store = EKEventStore()
+        let store = sharedStore
         do {
             return try await store.requestFullAccessToReminders()
         } catch {
@@ -27,16 +32,20 @@ enum RemindersExport {
         }
     }
 
-    static func lists(store: EKEventStore = EKEventStore()) -> [EKCalendar] {
-        store.calendars(for: .reminder)
+    static func lists() -> [EKCalendar] {
+        sharedStore.calendars(for: .reminder)
             .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
 
-    /// Finds or creates the "Rozmova" reminders list.
-    static func defaultList(in store: EKEventStore = EKEventStore()) throws -> EKCalendar {
-        if let existing = store.calendars(for: .reminder).first(where: { $0.title == listName }) {
-            return existing
-        }
+    /// Existing "Rozmova" list if present; does not create.
+    static func existingRozmovaList() -> EKCalendar? {
+        sharedStore.calendars(for: .reminder).first(where: { $0.title == listName })
+    }
+
+    /// Finds or creates the "Rozmova" reminders list (call only when the user presses Add).
+    static func defaultList() throws -> EKCalendar {
+        if let existing = existingRozmovaList() { return existing }
+        let store = sharedStore
         guard let source = store.defaultCalendarForNewReminders()?.source
                 ?? store.sources.first(where: { $0.sourceType == .local || $0.sourceType == .calDAV }) else {
             throw RemindersError.noSource
@@ -48,11 +57,8 @@ enum RemindersExport {
         return calendar
     }
 
-    static func add(tasks: [CallTaskDraft], listID: String, callTitle: String, callDate: Date) throws {
-        let store = EKEventStore()
-        guard let list = store.calendar(withIdentifier: listID) ?? store.calendars(for: .reminder).first(where: { $0.calendarIdentifier == listID }) else {
-            throw RemindersError.noSource
-        }
+    static func add(tasks: [CallTaskDraft], list: EKCalendar, callTitle: String, callDate: Date) throws {
+        let store = sharedStore
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
@@ -64,12 +70,25 @@ enum RemindersExport {
             reminder.title = task.who.isEmpty ? task.what : "\(task.who): \(task.what)"
             reminder.notes = note
             if let due = task.due {
-                reminder.dueDateComponents = Calendar.current.dateComponents(
-                    [.year, .month, .day, .hour, .minute], from: due)
+                // All-day: year/month/day only in the user's calendar (EKReminder has no isAllDay).
+                reminder.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day], from: due)
             }
             try store.save(reminder, commit: false)
         }
         try store.commit()
+    }
+
+    /// Parse "YYYY-MM-DD" in the user's calendar (local midnight of that day).
+    static func parseDueDate(_ raw: String?) -> Date? {
+        guard let raw else { return nil }
+        let stamp = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(10))
+        let parts = stamp.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        var components = DateComponents()
+        components.year = parts[0]
+        components.month = parts[1]
+        components.day = parts[2]
+        return Calendar.current.date(from: components)
     }
 
     /// Parse a JSON array from the model: [{who,what,due}].
@@ -87,14 +106,11 @@ enum RemindersExport {
             slice = Substring(trimmed)
         }
         guard let rows = try? JSONDecoder().decode([Row].self, from: Data(slice.utf8)) else { return [] }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withFullDate, .withDashSeparatorInDate]
         return rows.compactMap { row in
             let what = (row.what ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !what.isEmpty else { return nil }
-            let due = row.due.flatMap { iso.date(from: String($0.prefix(10))) }
             return CallTaskDraft(who: (row.who ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                                 what: what, due: due)
+                                 what: what, due: parseDueDate(row.due))
         }
     }
 
@@ -142,7 +158,6 @@ enum RemindersExport {
             throw AIError.noSetup
             #endif
         case .anthropic:
-            // Separate user message; main report system prompt is unused — short JSON system instead.
             raw = try await Claude.complete(user: prompt, system: "Return JSON only. No markdown.", model: provider.model).text
         case .xai, .openai, .custom:
             let base: String
