@@ -19,6 +19,8 @@ final class FirstRunModel: ObservableObject {
         case welcome, microphone, systemAudio, notifications, test, done
     }
 
+    static let levelPass: Float = 0.02
+
     @Published var step: Step = .welcome
     @Published var micLevel: CGFloat = 0
     @Published var systemLevel: CGFloat = 0
@@ -26,7 +28,34 @@ final class FirstRunModel: ObservableObject {
     @Published var testPassed = false
     @Published var status = ""
 
-    static var shouldShow: Bool { !Prefs.firstRunDone }
+    /// Auto-show only for brand-new installs. Existing History/recordings → mark done.
+    static var shouldShow: Bool {
+        if Prefs.firstRunDone { return false }
+        let fm = FileManager.default
+        let history = Prefs.historyFolder
+        if let items = try? fm.contentsOfDirectory(at: history, includingPropertiesForKeys: nil,
+                                                   options: [.skipsHiddenFiles]), !items.isEmpty {
+            Prefs.firstRunDone = true
+            return false
+        }
+        let recordings = Prefs.recordingsFolder
+        if let items = try? fm.contentsOfDirectory(at: recordings, includingPropertiesForKeys: nil,
+                                                   options: [.skipsHiddenFiles]),
+           items.contains(where: { $0.lastPathComponent.hasPrefix("Call_") }) {
+            Prefs.firstRunDone = true
+            return false
+        }
+        return true
+    }
+
+    func resetForShow() {
+        step = .welcome
+        status = ""
+        testing = false
+        testPassed = false
+        micLevel = 0
+        systemLevel = 0
+    }
 
     func skip() {
         Prefs.firstRunDone = true
@@ -61,8 +90,6 @@ final class FirstRunModel: ObservableObject {
     func requestSystemAudio() {
         status = tr("Якщо macOS запитає дозвіл на системний звук — дозволь Rozmova (розділ System Audio Recording Only).",
                     "If macOS asks for system audio permission — allow Rozmova (System Audio Recording Only).")
-        // Touching Core Audio process list is enough to surface the permission story; the test step
-        // creates a real tap.
         _ = MicUsers.current()
         next()
     }
@@ -77,7 +104,7 @@ final class FirstRunModel: ObservableObject {
         Task { await CalendarEvents.shared.requestAccess() }
     }
 
-    /// 5-second capture: mic via AVAudioEngine, other side via process tap when available.
+    /// 5-second capture with live peaks on both meters.
     func runTest() {
         guard !testing else { return }
         testing = true
@@ -99,6 +126,13 @@ final class FirstRunModel: ObservableObject {
             let engine = AVAudioEngine()
             let input = engine.inputNode
             let format = input.inputFormat(forBus: 0)
+            // installTap throws an ObjC exception on 0 Hz (denied mic / no device).
+            guard format.sampleRate > 0, format.channelCount > 0 else {
+                status = tr("Немає робочого мікрофона (частота 0 Гц). Дозволь мікрофон у System Settings і спробуй знову.",
+                            "No working microphone (0 Hz format). Allow the mic in System Settings and try again.")
+                testing = false
+                return
+            }
             input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
                 guard let data = buffer.floatChannelData?[0] else { return }
                 let frames = Int(buffer.frameLength)
@@ -119,6 +153,7 @@ final class FirstRunModel: ObservableObject {
                     let writer = try TrackWriter(url: dir.appendingPathComponent("sys.m4a"), origin: origin)
                     let capture = ProcessTapCapture(audio: writer, origin: origin, bundlePrefix: nil)
                     try await capture.start()
+                    capture.resetPeakMeter()
                     tapBox = capture
                 } catch {
                     Log.info("First-run tap: \(error.localizedDescription)")
@@ -127,41 +162,52 @@ final class FirstRunModel: ObservableObject {
                 }
             }
 
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            let deadline = Date().addingTimeInterval(5)
+            while Date() < deadline {
+                if #available(macOS 14.2, *), let tap = tapBox as? ProcessTapCapture {
+                    let peak = tap.latestPeak
+                    peakSys = max(peakSys, peak)
+                    systemLevel = CGFloat(min(1, peak * 4))
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
 
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()
             if #available(macOS 14.2, *), let tap = tapBox as? ProcessTapCapture {
+                peakSys = max(peakSys, tap.latestPeak)
                 await tap.stop()
-                let size = IncompleteRecording.fileSize(dir.appendingPathComponent("sys.m4a"))
-                if size > 2_000 { peakSys = 0.2 }
             }
 
             micLevel = CGFloat(min(1, peakMic * 4))
-            systemLevel = CGFloat(min(1, max(systemLevel, CGFloat(peakSys * 4))))
-            let micPass = peakMic > 0.02
-            let sysPass = peakSys > 0.02
+            systemLevel = CGFloat(min(1, peakSys * 4))
+            let micPass = peakMic >= Self.levelPass
+            let sysPass = peakSys >= Self.levelPass
             testPassed = micPass && sysPass
             testing = false
             if testPassed {
                 status = tr("Обидві сторони чути — готово.", "Both sides are audible — you're set.")
-            } else if micPass {
-                status = tr("Мікрофон ок. Системний звук тихий — увімкни музику/дзвінок і повтори, або перевір дозвіл System Audio Recording Only.",
-                            "Microphone OK. System audio is quiet — play music/a call and retry, or check System Audio Recording Only.")
+            } else if micPass, !sysPass {
+                status = tr("Мікрофон ок, а системний звук тихий. Увімкни будь-який звук на Маці (музику, ролик) і натисни перевірку знову — або перевір дозвіл System Audio Recording Only.",
+                            "Microphone OK, but system audio is silent. Play any sound on the Mac (music, a video) and run the check again — or verify System Audio Recording Only.")
+            } else if !micPass, sysPass {
+                status = tr("Системний звук ок, мікрофон майже тихий. Скажи щось і спробуй знову.",
+                            "System audio OK, microphone is nearly silent. Say something and try again.")
             } else {
-                status = tr("Мікрофон майже тихий. Перевір дозвіл і спробуй ще раз.",
-                            "Microphone is nearly silent. Check permission and try again.")
+                status = tr("Обидві сторони тихі. Дозволь мікрофон, увімкни звук на Маці й спробуй знову.",
+                            "Both sides are quiet. Allow the mic, play sound on the Mac, and try again.")
             }
         }
     }
 }
 
 @MainActor
-final class FirstRunWindowController {
+final class FirstRunWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private let model = FirstRunModel()
 
     func show() {
+        model.resetForShow()
         if window == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 520, height: 420),
@@ -171,13 +217,24 @@ final class FirstRunWindowController {
             )
             window.title = tr("Початок роботи з Rozmova", "Get started with Rozmova")
             window.isReleasedWhenClosed = false
+            window.delegate = self
             window.contentView = NSHostingView(rootView: FirstRunView(model: model, onClose: { [weak self] in
+                Prefs.firstRunDone = true
                 self?.window?.close()
             }))
             window.center()
             self.window = window
+        } else {
+            window?.contentView = NSHostingView(rootView: FirstRunView(model: model, onClose: { [weak self] in
+                Prefs.firstRunDone = true
+                self?.window?.close()
+            }))
         }
         if let window { DockPresence.show(window) }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        Prefs.firstRunDone = true
     }
 }
 
