@@ -5,6 +5,10 @@ Dates are taken from the tagged commits.
 
 ## [Unreleased]
 
+- Updates no longer make macOS ask again for permissions or the keychain password: releases are signed
+  with one permanent certificate, and API keys are kept through `/usr/bin/security`. Keys saved by
+  0.15.0 are copied over after one last permission
+- Fixed: the app no longer freezes or loses the transcript while macOS shows a permission or password window
 - My Calls: the answer sits in a reading column, citations are numbers that point at the source, and a follow-up can be asked from that page
 - Bookmarks that are close in time share one row with the words said there; the transcript scrolls under the call header
 - Test suite (`LogicSuite`) and `RozmovaCore` library extract for contributors

@@ -23,8 +23,11 @@ Only when you turn the feature on and provide credentials:
 | Update check | `api.github.com` | App version check; download of the release DMG if you install an update |
 | First Parakeet run | FluidAudio’s model download URL | Model weights (~0.6 GB), once, cached locally |
 
-API keys are stored in the macOS Keychain (`service` `com.slava.rozmova`), not in
-project files. Never commit keys, `.env` files or Keychain dumps.
+API keys are stored encrypted in the macOS Keychain (`service` `com.slava.rozmova.keys`), not in
+project files. They are written and read through Apple's `/usr/bin/security`, so that macOS does not
+ask for the keychain password after every update (Rozmova has no Apple Team ID, and an item made by
+the app itself would be tied to one exact build). The trade-off: another program running under your
+user account could ask the same tool for the key. Never commit keys, `.env` files or Keychain dumps.
 
 Calendar access (optional) reads EventKit locally for meeting titles and
 meeting reminders; event data is not sent to Rozmova servers (there are none).
