@@ -369,7 +369,9 @@ private struct CallSettings: View {
                 Text(tr("Нічого не робити", "Do nothing")).tag(AutoMode.off)
             }
             Toggle(tr("Запускати при вході в систему", "Launch at login"), isOn: $model.launchAtLogin)
-            Toggle(tr("Гаряча клавіша \(HotKey.recordShortcut): почати / зупинити запис", "Shortcut \(HotKey.recordShortcut): start / stop recording"), isOn: $model.hotKey)
+            Toggle(tr("Гарячі клавіші: \(HotKey.recordShortcut) — запис, \(HotKey.markShortcut) — позначити момент (під час запису)",
+                      "Shortcuts: \(HotKey.recordShortcut) record, \(HotKey.markShortcut) mark a moment (while recording)"),
+                   isOn: $model.hotKey)
             Toggle(tr("Перевіряти оновлення на GitHub", "Check GitHub for updates"), isOn: $model.checkUpdates)
             Section {
                 if model.ignoredApps.isEmpty {

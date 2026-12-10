@@ -265,6 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 try await newSession.start()
                 startingSession = nil
                 session = newSession
+                applyHotKey()
                 Log.info("Recording: \(newSession.folder.path)")
             } catch {
                 startingSession = nil
@@ -303,6 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func stopRecording() {
         guard let session else { return }
         self.session = nil
+        applyHotKey()
         updateStatus()
         Task {
             let meta = await session.stop()
@@ -389,7 +391,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         markHotKey = nil
         guard Prefs.hotKey else { return }
         hotKey = HotKey.record { [weak self] in self?.toggleRecording() }
-        markHotKey = HotKey.markMoment { [weak self] in self?.markMoment() }
+        // ⌃⌥M only while recording — do not grab it globally the rest of the time.
+        if session != nil {
+            markHotKey = HotKey.markMoment { [weak self] in self?.markMoment() }
+        }
     }
 
     private func toggleRecording() {
