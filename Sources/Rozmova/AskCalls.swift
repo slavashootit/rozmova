@@ -29,11 +29,24 @@ enum AskCalls {
         let tokens = tokenize(needle)
         guard !tokens.isEmpty else { return [] }
         var hits: [Hit] = []
+        var reports: [Hit] = []
         let now = Date()
         for call in calls {
             let ageDays = max(0, now.timeIntervalSince(call.meta.started) / 86_400)
             let recency = max(0, 30 - ageDays) / 30
             let titleBoost = tokens.contains(where: { call.title.lowercased().contains($0) }) ? 1.5 : 0
+            // The written report names the topic of a call in words nobody said out loud.
+            let reportURL = call.layout.history.appendingPathComponent("analysis.md")
+            if let report = try? String(contentsOf: reportURL, encoding: .utf8) {
+                let head = String(report.prefix(700))
+                let hay = head.lowercased()
+                let matched = tokens.filter { hay.contains($0) }.count
+                if matched > 0 {
+                    reports.append(Hit(callID: call.id, callTitle: call.title, start: 0,
+                                       speaker: tr("Звіт", "Report"), text: head,
+                                       score: Double(matched) * 1.5 + recency + titleBoost))
+                }
+            }
             for turn in call.turns {
                 let hay = (call.name(of: turn.speaker) + " " + turn.text).lowercased()
                 var score = 0.0
@@ -48,14 +61,28 @@ enum AskCalls {
             }
         }
         hits.sort { $0.score > $1.score }
-        return Array(hits.prefix(limit))
+        reports.sort { $0.score > $1.score }
+        // The best reports first, then what was actually said.
+        let top = Array(reports.prefix(3))
+        return top + Array(hits.prefix(max(0, limit - top.count)))
     }
 
+    /// Words that match nearly every replica and drown the meaningful ones.
+    private static let stopWords: Set<String> = [
+        "що", "як", "ми", "ти", "він", "вона", "вони", "на", "по", "до", "за", "із", "зі", "та", "чи", "це", "то",
+        "не", "про", "для", "коли", "де", "хто", "був", "була", "були", "мені", "нам", "мої", "своїх",
+        "the", "a", "an", "and", "or", "of", "to", "in", "on", "we", "you", "what", "who", "when", "where",
+        "did", "do", "does", "is", "are", "was", "were", "about", "my", "our", "with", "for"
+    ]
+
+    /// Meaningful words of the question, cut to a stem so Ukrainian endings still match.
     static func tokenize(_ query: String) -> [String] {
         query.lowercased()
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.count >= 2 }
+            .filter { $0.count >= 2 && !stopWords.contains($0) }
+            .map { word in
+                word.count >= 7 ? String(word.dropLast(3)) : word.count >= 5 ? String(word.dropLast(2)) : word
+            }
     }
 
     static func privacyLine(provider: AIProvider) -> String {

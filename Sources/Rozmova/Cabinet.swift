@@ -198,12 +198,16 @@ private struct AskCallsBar: View {
             }
             if let answer = library.askAnswer {
                 if !answer.text.isEmpty {
-                    Text(answer.text)
-                        .font(.caption)
-                        .textSelection(.enabled)
-                        .padding(6)
-                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
-                        .foregroundStyle(answer.fromModel ? Color.primary : Color.orange)
+                    ScrollView {
+                        MarkdownBlocks(text: answer.text)
+                            .font(.callout)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                    }
+                    .frame(maxHeight: 260)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                    .foregroundStyle(answer.fromModel ? Color.primary : Color.orange)
                 }
                 ForEach(answer.hits.prefix(5)) { hit in
                     Button {
