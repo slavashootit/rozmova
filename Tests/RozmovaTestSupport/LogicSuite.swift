@@ -736,8 +736,7 @@ public enum LogicSuite {
         let other = AskCalls.Hit(callID: "sync", callTitle: "Синк", start: 10, speaker: "Андрій", text: "ціни", score: 1)
         let groups = AskSources.groups(hits: [plan, other, early, report]) { _ in "8 груд." }
         try expectEqual(groups.map(\.callID), ["plan", "sync"])
-        try expectEqual(groups[0].passages.map(\.number), [3, 1, 4])
-        try expect(groups[0].passages.last?.hit.isReport == true, "report stays last in the call")
+        try expectEqual(groups[0].passages.map(\.number), [1, 3, 4])
         try expectEqual(groups[0].date, "8 груд.")
     }
 

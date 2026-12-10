@@ -93,10 +93,7 @@ enum AskSources {
             buckets[hit.callID, default: []].append(Passage(number: index + 1, hit: hit))
         }
         return order.map { id in
-            let passages = (buckets[id] ?? []).sorted { lhs, rhs in
-                if lhs.hit.isReport != rhs.hit.isReport { return !lhs.hit.isReport }
-                return lhs.hit.start < rhs.hit.start
-            }
+            let passages = (buckets[id] ?? []).sorted { $0.number < $1.number }
             return Group(callID: id, title: passages.first?.hit.callTitle ?? "", date: date(id), passages: passages)
         }
     }

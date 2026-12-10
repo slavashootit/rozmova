@@ -62,11 +62,20 @@ final class PlayerModel: ObservableObject {
     @Published var tab = CabinetTab.transcript
     @Published private(set) var url: URL?
 
+    /// A passage to show once `load` runs. Opening the same call seeks without reloading.
+    var cue: Double?
+
     func load(_ url: URL?) {
-        guard url != self.url else { return }
-        player.pause()
-        self.url = url
-        player.replaceCurrentItem(with: url.map { AVPlayerItem(url: $0) })
+        if url != self.url {
+            player.pause()
+            self.url = url
+            player.replaceCurrentItem(with: url.map { AVPlayerItem(url: $0) })
+        }
+        if let cue {
+            let seconds = cue
+            self.cue = nil
+            seek(to: seconds)
+        }
     }
 
     /// Moves to a moment without starting playback (a search match).
@@ -109,7 +118,7 @@ struct CabinetView: View {
                 } else if library.selection == CallLibrary.calendarID {
                     CalendarView(library: library, events: CalendarEvents.shared)
                 } else if library.selection == CallLibrary.askID {
-                    AskPage(library: library)
+                    AskPage(library: library, player: player)
                 } else if library.selection == CallLibrary.peopleID {
                     PeoplePage(library: library, player: player)
                 } else {
@@ -131,7 +140,16 @@ private struct CallList: View {
     @ObservedObject var library: CallLibrary
 
     var body: some View {
-        List(selection: $library.selection) {
+        List(selection: Binding(
+            get: { library.selection },
+            set: { newValue in
+                if newValue == CallLibrary.askID {
+                    library.openAskPage()
+                } else {
+                    library.selection = newValue
+                }
+            }
+        )) {
             if library.processing > 0 {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -145,10 +163,9 @@ private struct CallList: View {
                 .tag(CallLibrary.calendarID)
             Label(tr("Люди", "People"), systemImage: "person.2")
                 .tag(CallLibrary.peopleID)
-            if library.askBusy || library.askAnswer != nil {
-                Label(tr("Відповідь", "Answer"), systemImage: "sparkle.magnifyingglass")
-                    .tag(CallLibrary.askID)
-            }
+            Label(tr("Спитай дзвінки", "Ask your calls"), systemImage: "sparkle.magnifyingglass")
+                .tag(CallLibrary.askID)
+                .accessibilityHint(tr("Відкрити сторінку питання", "Open the question page"))
             ForEach(library.weeks) { week in
                 Section(week.id) {
                     ForEach(week.calls) { call in
@@ -171,92 +188,7 @@ private struct CallList: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .top) {
-            AskCallsBar(library: library)
-        }
         .searchable(text: $library.query, placement: .sidebar, prompt: tr("Пошук у розмовах", "Search conversations"))
-    }
-}
-
-private struct AskCallsBar: View {
-    @ObservedObject var library: CallLibrary
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                TextField(tr("Спитай свої дзвінки…", "Ask your calls…"), text: $library.askQuery)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { library.askCalls() }
-                Button {
-                    library.askCalls()
-                } label: {
-                    Image(systemName: "sparkle.magnifyingglass")
-                }
-                .disabled(library.askBusy || library.askQuery.trimmingCharacters(in: .whitespaces).isEmpty)
-                .help(tr("Знайти уривки й відповісти", "Find passages and answer"))
-            }
-            Text(AskCalls.privacyLine(provider: AIProvider.current))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(8)
-        .background(Color(nsColor: .windowBackgroundColor))
-    }
-}
-
-/// The answer of "Ask your calls", with the passages it came from, on the wide side.
-private struct AskPage: View {
-    @ObservedObject var library: CallLibrary
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(library.askedQuestion)
-                    .font(.title2.weight(.semibold))
-                    .textSelection(.enabled)
-                if library.askBusy {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(tr("Шукаю в дзвінках…", "Searching your calls…")).foregroundStyle(.secondary)
-                    }
-                }
-                if let answer = library.askAnswer {
-                    if !answer.text.isEmpty {
-                        MarkdownBlocks(text: answer.text)
-                            .textSelection(.enabled)
-                            .foregroundStyle(answer.fromModel ? Color.primary : Color.orange)
-                    }
-                    if answer.hits.isEmpty {
-                        Text(tr("Нічого схожого в дзвінках не знайшлося. Спробуй інші слова.",
-                                "Nothing similar found in your calls. Try other words."))
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text(tr("Звідки це", "Sources")).font(.headline)
-                        ForEach(answer.hits) { hit in
-                            Button {
-                                library.selection = hit.callID
-                            } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(hit.source)
-                                        .font(.callout.weight(.semibold))
-                                    Text(hit.isReport ? hit.text : "\(hit.speaker): \(hit.text)")
-                                        .font(.callout)
-                                        .lineLimit(2)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .padding(10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: 720, alignment: .leading)
-            .padding(24)
-        }
     }
 }
 
