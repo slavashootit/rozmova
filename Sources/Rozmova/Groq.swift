@@ -167,7 +167,7 @@ enum GroqError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noKey: return tr("Немає ключа Groq API (меню → «Ключ Groq API…»).", "No Groq API key (menu → “Groq API key…”).")
+        case .noKey: return tr("Немає ключа Groq API (Налаштування → Розпізнавання).", "No Groq API key (Settings → Speech).")
         case .api(let status, let message): return "Groq \(status): \(message)"
         }
     }
