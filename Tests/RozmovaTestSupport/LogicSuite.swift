@@ -48,6 +48,7 @@ public enum LogicSuite {
         check("misc.updater", miscUpdater)
         check("misc.calendar", miscCalendar)
         check("misc.knownApps", miscKnownApps)
+        check("transcribe.emptyTrack", transcribeEmptyTrack)
         check("bookmarks.noRepeats", bookmarksNoRepeats)
         check("tap.prefixMatching", tapPrefixMatching)
         check("tap.fallbackDecision", tapFallbackDecision)
@@ -484,6 +485,14 @@ public enum LogicSuite {
         try expect(!Bookmarks.isNew(10.006, after: 10), "double fire is one mark")
         try expect(!Bookmarks.isNew(12, after: 10), "second press within the gap is one mark")
         try expect(Bookmarks.isNew(14, after: 10), "a later moment counts")
+    }
+
+    private static func transcribeEmptyTrack() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("empty-\(UUID().uuidString).m4a")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try TrackWriter(url: url, origin: 0)
+        writer.close()
+        try expect(!Transcriber.hasAudio(url), "a track with no samples is skipped")
     }
 
     private static func miscKnownApps() throws {

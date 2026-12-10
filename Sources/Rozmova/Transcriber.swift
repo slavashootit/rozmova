@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 
 /// Speech-to-text for one recording. Each side is transcribed separately, so "who said it"
@@ -22,7 +23,9 @@ enum Transcriber {
         var theirs: [Segment] = []
         do {
             for (audio, speaker) in [(layout.mic, me), (layout.system, them)] {
-                guard FileManager.default.fileExists(atPath: audio.path) else { continue }
+                // A track can be empty (system audio not allowed yet): the engines throw on it,
+                // and that must not cost the transcript of the other track.
+                guard hasAudio(audio) else { continue }
                 let raw: [Segment]
                 switch engine {
                 case .parakeet: raw = try await Parakeet.transcribe(audio, language: language)
@@ -38,7 +41,7 @@ enum Transcriber {
         // The model holds a lot of memory; the app idles in the menu bar until the next call.
         await Parakeet.unload()
         var voices: [String: [Float]] = [:]
-        if Prefs.splitVoices {
+        if Prefs.splitVoices, !theirs.isEmpty {
             let labeled = await Voices.label(theirs, audio: layout.system)
             theirs = labeled.segments
             voices = labeled.prints
@@ -53,6 +56,12 @@ enum Transcriber {
         }
         let pieces = (mine + theirs).sorted { $0.start < $1.start }
         return Result(pieces: pieces, turns: merge(pieces), voices: voices, myPrint: myPrint)
+    }
+
+    /// At least half a second of sound in the file.
+    static func hasAudio(_ url: URL) -> Bool {
+        guard let file = try? AVAudioFile(forReading: url) else { return false }
+        return Double(file.length) >= file.processingFormat.sampleRate / 2
     }
 
     /// Drops empty and invented phrases, collapses loops, labels the speaker.

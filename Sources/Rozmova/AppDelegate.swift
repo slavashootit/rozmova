@@ -361,6 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     }
                 }
             } catch {
+                Log.info("Processing \(layout.name) failed: \(error.localizedDescription)")
                 notifier.post(title: tr("Обробка не вдалася", "Processing failed"),
                               body: "\(layout.name): \(error.localizedDescription)", file: layout.mediaFolder)
             }
