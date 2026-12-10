@@ -21,6 +21,12 @@ Dates are taken from the tagged commits.
 - Add extracted tasks to macOS Reminders (list “Rozmova”)
 - “Ask your calls” retrieval + optional model answer with source links
 - First-run setup wizard (permissions + 5-second level check)
+- Long subtitle turns split into several SRT/VTT cues (no dropped text; VTT escapes `&`/`</>`/`-->`)
+- First-run check uses live mic and system peaks; closing the wizard or having existing recordings marks setup done
+- Reminders due dates stay on the chosen calendar day; EventKit work stays off the main thread; sheet lets you add/edit due dates by hand
+- On-device Apple reports chunk and merge long calls; Ask your calls packs passages into the context budget
+- Mark-moment shortcut (⌃⌥M) registers only while recording; Settings names both shortcuts
+- “Open System Settings” for Apple Intelligence opens the Siri / Apple Intelligence pane
 
 ## [0.15.0] — 2026-12-10
 
