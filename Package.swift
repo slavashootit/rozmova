@@ -41,6 +41,12 @@ let package = Package(
             dependencies: ["RozmovaTestSupport"],
             path: "Tests/RozmovaLogicTests"
         ),
+        // Offscreen PNGs of the calls window. Not a product, so `swift build --product Rozmova` skips it.
+        .executableTarget(
+            name: "RozmovaDesignShots",
+            dependencies: ["RozmovaCore"],
+            path: "Sources/RozmovaDesignShots"
+        ),
         // `swift test` on CI / machines with Xcode (XCTest framework).
         .testTarget(
             name: "RozmovaTests",

@@ -1,0 +1,444 @@
+import AppKit
+import AVFoundation
+import SwiftUI
+
+/// Offscreen PNGs of the calls window, for design review.
+/// Invented calls only. The process must be started with `ROZMOVA_HOME` pointed at an empty
+/// folder so nothing here can stat the author's History. Keychain is not consulted:
+/// `AIProvider.previewReady` answers the privacy line.
+@MainActor
+public enum DesignShots {
+    public static func writeAll(to folder: URL, matching: String? = nil) throws -> Int {
+        let home = ProcessInfo.processInfo.environment["ROZMOVA_HOME"] ?? ""
+        if home.isEmpty || home.contains("/Library/Application Support") {
+            throw ShotError("Refusing to snapshot without an isolated ROZMOVA_HOME")
+        }
+        AIProvider.previewCurrent = .anthropic
+        AIProvider.previewReady = true
+        defer {
+            AIProvider.previewCurrent = nil
+            AIProvider.previewReady = nil
+            L10n.previewLanguage = nil
+        }
+
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var written = 0
+        for spec in specs where matching == nil || spec.file.contains(matching!) {
+            L10n.previewLanguage = spec.english ? .en : .uk
+            let size = spec.size
+            let view = scene(spec)
+                .environment(\.locale, L10n.locale)
+                .environment(\.colorScheme, spec.dark ? .dark : .light)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+            let data = try rasterize(view, size: size, dark: spec.dark)
+            try data.write(to: folder.appendingPathComponent(spec.file))
+            written += 1
+            print("\(spec.file)  \(data.count)")
+        }
+        return written
+    }
+
+    struct Spec {
+        var scene: String
+        var english: Bool
+        var dark: Bool
+        var size: CGSize
+
+        var file: String {
+            let lang = english ? "en" : "uk"
+            let scheme = dark ? "dark" : "light"
+            return "\(scene)-\(lang)-\(scheme)-\(Int(size.width))x\(Int(size.height)).png"
+        }
+    }
+
+    /// Cabinet pages at the window's minimum and a wide size. Sheets at their own size:
+    /// stretching a 520-pt sheet to 1400 pt only adds empty margin.
+    private static var specs: [Spec] {
+        let window = [CGSize(width: 960, height: 600), CGSize(width: 1400, height: 900)]
+        let sheets: [(String, CGSize)] = [
+            ("reminders", CGSize(width: 520, height: 460)),
+            ("wizard", CGSize(width: 520, height: 420)),
+            ("wizard-test", CGSize(width: 520, height: 420)),
+        ]
+        var all: [Spec] = []
+        for english in [false, true] {
+            for dark in [false, true] {
+                for size in window {
+                    all.append(Spec(scene: "answer", english: english, dark: dark, size: size))
+                    all.append(Spec(scene: "call", english: english, dark: dark, size: size))
+                }
+                for sheet in sheets {
+                    all.append(Spec(scene: sheet.0, english: english, dark: dark, size: sheet.1))
+                }
+            }
+        }
+        return all
+    }
+
+    private static func scene(_ spec: Spec) -> AnyView {
+        let fixture = Fixture.make(english: spec.english)
+        let library = CallLibrary()
+        let player = PlayerModel()
+        switch spec.scene {
+        case "answer":
+            library.installDesignPreview(calls: fixture.calls, selection: CallLibrary.askID)
+            library.installDesignAsk(question: fixture.question, answer: fixture.answer)
+            return AnyView(cabinetWindow(library: library, player: player)
+                .background(Color(nsColor: .windowBackgroundColor)))
+        case "call":
+            library.installDesignPreview(calls: fixture.calls, selection: fixture.calls[0].id)
+            player.tab = .transcript
+            return AnyView(cabinetWindow(library: library, player: player)
+                .background(Color(nsColor: .windowBackgroundColor)))
+        case "reminders":
+            library.installDesignPreview(calls: fixture.calls, selection: fixture.calls[0].id)
+            library.installDesignReminders(tasks: fixture.tasks)
+            return AnyView(remindersSheet(library: library, call: fixture.calls[0])
+                .background(Color(nsColor: .windowBackgroundColor)))
+        case "wizard":
+            let model = FirstRunModel()
+            model.step = .welcome
+            return AnyView(wizardScreen(model))
+        case "wizard-test":
+            let model = FirstRunModel()
+            model.step = .test
+            model.micLevel = 0.72
+            model.systemLevel = 0.04
+            model.status = tr(
+                "Мікрофон ок, а системний звук тихий. Увімкни будь-який звук на Маці і натисни перевірку знову.",
+                "Microphone OK, but system audio is silent. Play any sound on the Mac and run the check again."
+            )
+            return AnyView(wizardScreen(model))
+        default:
+            return AnyView(Color.clear)
+        }
+    }
+
+    /// `ImageRenderer` draws `NavigationSplitView` as an empty prohibition mark.
+    /// An offscreen window (never key, never on a visible display) renders the real AppKit chrome.
+    private static var applicationReady = false
+
+    private static func rasterize<V: View>(_ view: V, size: CGSize, dark: Bool) throws -> Data {
+        if !applicationReady {
+            NSApplication.shared.setActivationPolicy(.accessory)
+            applicationReady = true
+        }
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let hosting = NSHostingView(rootView: view)
+        hosting.appearance = appearance
+        hosting.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.appearance = appearance
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+        window.orderBack(nil)
+        for _ in 0..<10 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.04))
+            hosting.layoutSubtreeIfNeeded()
+        }
+        hosting.wantsLayer = true
+        let scale: CGFloat = 2
+        let pixelsWide = Int(size.width * scale)
+        let pixelsHigh = Int(size.height * scale)
+        guard let ctx = CGContext(
+            data: nil, width: pixelsWide, height: pixelsHigh, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { throw ShotError("Could not allocate bitmap") }
+        ctx.translateBy(x: 0, y: CGFloat(pixelsHigh))
+        ctx.scaleBy(x: scale, y: -scale)
+        hosting.layer?.render(in: ctx)
+        window.orderOut(nil)
+        window.contentView = nil
+        guard let cg = ctx.makeImage() else { throw ShotError("Layer render returned nil") }
+        let rep = NSBitmapImageRep(cgImage: cg)
+        guard let png = rep.representation(using: .png, properties: [:]) else {
+            throw ShotError("Could not encode PNG")
+        }
+        if png.count < 5000 {
+            throw ShotError("PNG looks empty (\(png.count) bytes)")
+        }
+        return png
+    }
+
+    struct ShotError: Error, CustomStringConvertible {
+        var description: String
+        init(_ description: String) { self.description = description }
+    }
+}
+
+// MARK: - Invented library
+
+private enum Fixture {
+    struct Built {
+        var calls: [CallRecord]
+        var question: String
+        var answer: AskCalls.Answer
+        var tasks: [CallTaskDraft]
+    }
+
+    static func make(english: Bool) -> Built {
+        let zone = TimeZone(identifier: "Europe/Kyiv") ?? .current
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        func day(_ d: Int, _ hour: Int, _ minute: Int) -> Date {
+            calendar.date(from: DateComponents(timeZone: zone, year: 2026, month: 12, day: d, hour: hour, minute: minute))!
+        }
+
+        let media = writeMedia(ids: ["Design_Plan", "Design_Demo", "Design_Sync"])
+        let plan = call(
+            id: "Design_Plan",
+            app: "Chrome",
+            title: english ? "Meet: quarter-plan" : "Meet: plan-kvartalu",
+            eventTitle: english ? "Quarter plan" : "План кварталу",
+            calendarName: english ? "Work" : "Робота",
+            started: day(8, 10, 0),
+            duration: 48 * 60,
+            names: [
+                "Співрозмовник 1": english ? "Olena Koval" : "Олена Коваль",
+                "Співрозмовник 2": english ? "Marko Shevchenko" : "Марко Шевченко",
+            ],
+            attendees: english ? ["Olena Koval", "Marko Shevchenko"] : ["Олена Коваль", "Марко Шевченко"],
+            bookmarks: [40, 48, 55, 70, 200, 380, 390, 610, 900, 912, 1288, 1305, 1400, 1410, 1600],
+            pieces: planPieces(english: english),
+            media: media["Design_Plan"]
+        )
+        let demo = call(
+            id: "Design_Demo",
+            app: "Zoom",
+            title: nil,
+            eventTitle: english ? "Client demo" : "Демо для клієнта",
+            calendarName: english ? "Work" : "Робота",
+            started: day(9, 15, 30),
+            duration: 26 * 60,
+            names: ["Співрозмовник 1": english ? "Iryna Petrenko" : "Ірина Петренко"],
+            attendees: english ? ["Iryna Petrenko"] : ["Ірина Петренко"],
+            bookmarks: nil,
+            pieces: [
+                Segment(start: 30, end: 70, speaker: "Я",
+                        text: english
+                            ? "Let's show the path, not the settings."
+                            : "Покажемо шлях, а не налаштування."),
+                Segment(start: 250, end: 310, speaker: "Співрозмовник 1",
+                        text: english
+                            ? "I'll build the demo on three screens and take out anything that asks about price. They need to see the path, not the rate."
+                            : "Зроблю демо на трьох екранах і приберу все, що питає про прайс. Їм зараз важливо побачити шлях, а не ціну."),
+            ],
+            media: media["Design_Demo"]
+        )
+        let sync = call(
+            id: "Design_Sync",
+            app: "Slack",
+            title: nil,
+            eventTitle: english ? "Team sync" : "Синк команди",
+            calendarName: english ? "Work" : "Робота",
+            started: day(7, 9, 15),
+            duration: 22 * 60,
+            names: ["Співрозмовник 1": english ? "Andrii Melnyk" : "Андрій Мельник"],
+            attendees: english ? ["Andrii Melnyk"] : ["Андрій Мельник"],
+            bookmarks: nil,
+            pieces: [
+                Segment(start: 125, end: 180, speaker: "Співрозмовник 1",
+                        text: english
+                            ? "We don't change prices until January. If the client asks for a discount, we say the rate card opens after the holidays."
+                            : "Ціни до січня не змінюємо. Якщо клієнт спитає про знижку, кажемо, що прайс відкриємо після свят."),
+            ],
+            media: media["Design_Sync"]
+        )
+        let calls = [plan, demo, sync]
+        let hits = passages(calls: calls, english: english)
+        let question = english
+            ? "What did we agree about the budget, the demo, and prices?"
+            : "Про що домовились щодо бюджету, демо і цін?"
+        let answer = AskCalls.Answer(text: answerText(hits: hits, english: english), hits: hits, fromModel: true)
+        let tasks = [
+            CallTaskDraft(who: english ? "Olena Koval" : "Олена Коваль",
+                          what: english ? "Send the monthly budget table" : "Надіслати таблицю бюджету по місяцях",
+                          due: day(12, 18, 0)),
+            CallTaskDraft(who: english ? "Marko Shevchenko" : "Марко Шевченко",
+                          what: english ? "Add a column for the postponed hire" : "Додати колонку про відкладений найм",
+                          due: nil),
+            CallTaskDraft(who: english ? "Iryna Petrenko" : "Ірина Петренко",
+                          what: english ? "Assemble a three-screen demo without prices" : "Зібрати демо на три екрани без прайсу",
+                          due: day(15, 12, 0)),
+            CallTaskDraft(who: english ? "Andrii Melnyk" : "Андрій Мельник",
+                          what: english ? "Keep prices unchanged until January" : "Не змінювати ціни до січня",
+                          due: nil),
+        ]
+        return Built(calls: calls, question: question, answer: answer, tasks: tasks)
+    }
+
+    private static func planPieces(english: Bool) -> [Segment] {
+        let lines: [(Double, Double, String, String, String)] = [
+            (0, 36, "Я",
+             "Почнемо з бюджету. Хочу зрозуміти, чи тягнемо ще одну ставку в цьому кварталі.",
+             "Let's start with the budget. I want to know if we can afford another seat this quarter."),
+            (40, 95, "Співрозмовник 1",
+             "Я б не чіпала фонд оплати. Три ставки закривають план, а четверту людину візьмемо після квітневого звіту, якщо виторг не просяде.",
+             "I wouldn't touch the payroll. Three seats cover the plan, and we hire a fourth person after the April report if revenue doesn't dip."),
+            (100, 160, "Співрозмовник 2",
+             "Зрозумів. Тоді я не ставлю вакансію в план найму, поки Олена не скаже інакше.",
+             "Understood. I won't put the role on the hiring plan until Olena says otherwise."),
+            (200, 250, "Я",
+             "Добре. Зафіксуймо: найм відкладено, бюджет кварталу не росте.",
+             "Good. Let's lock it: hiring is postponed, the quarter budget doesn't grow."),
+            (380, 450, "Співрозмовник 2",
+             "Добре, я зведу таблицю сам і надішлю Олені до п'ятниці, з колонкою «якщо відкласти найм».",
+             "Alright, I'll build the table myself and send it to Olena by Friday, with a column for postponing the hire."),
+            (610, 680, "Співрозмовник 1",
+             "Без цієї таблиці фінанси не встигнуть погодити план до кінця тижня.",
+             "Without that table, finance won't sign off the plan before the end of the week."),
+            (900, 960, "Я",
+             "Тоді в п'ятницю дивимось таблицю і більше до бюджету не повертаємось.",
+             "Then on Friday we look at the table and we don't reopen the budget."),
+            (1288, 1360, "Співрозмовник 1",
+             "І ще про демо: клієнту не показуємо прайс, лише три екрани шляху.",
+             "And about the demo: we don't show the client a rate card, only the three screens of the path."),
+            (1600, 1680, "Я",
+             "Прийнято. Ціни на дзвінку з клієнтом не називаємо.",
+             "Agreed. We don't name prices on the client call."),
+        ]
+        return lines.map { start, end, speaker, uk, en in
+            Segment(start: start, end: end, speaker: speaker, text: english ? en : uk)
+        }
+    }
+
+    private static func passages(calls: [CallRecord], english: Bool) -> [AskCalls.Hit] {
+        let plan = calls[0]
+        let demo = calls[1]
+        let sync = calls[2]
+        func hit(_ call: CallRecord, start: Double, speaker: String, text: String, score: Double, report: Bool = false) -> AskCalls.Hit {
+            AskCalls.Hit(callID: call.id, callTitle: call.title, start: start, speaker: speaker,
+                         text: text, score: score, isReport: report)
+        }
+        let olena = plan.name(of: "Співрозмовник 1")
+        let marko = plan.name(of: "Співрозмовник 2")
+        let iryna = demo.name(of: "Співрозмовник 1")
+        let andrii = sync.name(of: "Співрозмовник 1")
+        let reportSpeaker = tr("Звіт", "Report")
+        if english {
+            return [
+                hit(plan, start: 0, speaker: reportSpeaker, text: "The quarter budget stays flat. Three seats remain, and the marketer hire waits until April. The client demo is three screens, with no rate card.", score: 9, report: true),
+                hit(plan, start: 40, speaker: olena, text: "I wouldn't touch the payroll. Three seats cover the plan, and we hire a fourth person after the April report if revenue doesn't dip.", score: 8),
+                hit(plan, start: 70, speaker: olena, text: "And the month-by-month table has to exist by Friday, or finance won't have time to sign off.", score: 7.5),
+                hit(plan, start: 380, speaker: marko, text: "I'll build the table myself and send it to Olena by Friday, with a column for postponing the hire.", score: 7),
+                hit(demo, start: 0, speaker: reportSpeaker, text: "The client asked for a shorter first run: three screens, no settings, using a sample of their own data.", score: 6, report: true),
+                hit(demo, start: 250, speaker: iryna, text: "I'll build the demo on three screens and take out anything that asks about price. They need to see the path, not the rate.", score: 5),
+                hit(sync, start: 125, speaker: andrii, text: "We don't change prices until January. If the client asks for a discount, we say the rate card opens after the holidays.", score: 4),
+            ]
+        }
+        return [
+            hit(plan, start: 0, speaker: reportSpeaker, text: "Домовились не збільшувати бюджет кварталу. Три ставки лишаються, найм маркетолога відкладено до квітня. Клієнту показуємо демо на трьох екранах, без прайсу.", score: 9, report: true),
+            hit(plan, start: 40, speaker: olena, text: "Я б не чіпала фонд оплати. Три ставки закривають план, а четверту людину візьмемо після квітневого звіту, якщо виторг не просяде.", score: 8),
+            hit(plan, start: 70, speaker: olena, text: "І ще: таблицю з розбивкою по місяцях треба мати до п'ятниці, інакше фінанси не встигнуть погодити.", score: 7.5),
+            hit(plan, start: 380, speaker: marko, text: "Добре, я зведу таблицю сам і надішлю Олені до п'ятниці, з колонкою «якщо відкласти найм».", score: 7),
+            hit(demo, start: 0, speaker: reportSpeaker, text: "Клієнт просив коротший перший запуск: три екрани, без налаштувань, з прикладом їхніх даних.", score: 6, report: true),
+            hit(demo, start: 250, speaker: iryna, text: "Зроблю демо на трьох екранах і приберу все, що питає про прайс. Їм зараз важливо побачити шлях, а не ціну.", score: 5),
+            hit(sync, start: 125, speaker: andrii, text: "Ціни до січня не змінюємо. Якщо клієнт спитає про знижку, кажемо, що прайс відкриємо після свят.", score: 4),
+        ]
+    }
+
+    /// The shape the model writes today: the call name repeated after every claim.
+    private static func answerText(hits: [AskCalls.Hit], english: Bool) -> String {
+        func src(_ index: Int) -> String { hits[index].source }
+        if english {
+            return """
+            The quarter budget stays flat [\(src(0))]. Olena suggested keeping three seats and postponing the hire until April [\(src(1))]. Marko will send the month-by-month table by Friday [\(src(3))].
+
+            ## Agreements
+
+            1. Three seats stay, the marketer hire waits [\(src(1))].
+            2. The budget table is due Friday, with a column for the postponed hire [\(src(3))].
+            3. The client demo is three screens, with no rate card [\(src(5))].
+
+            ### Prices
+
+            Prices don't change until January, and we don't promise a discount [\(src(6))]. The client asked for a shorter first run [\(src(4))].
+
+            Olena also said finance can't sign off without that table [\(src(2))].
+            """
+        }
+        return """
+        Бюджет кварталу вирішили не збільшувати [\(src(0))]. Олена запропонувала лишити три ставки й відкласти найм до квітня [\(src(1))]. Таблицю з розбивкою по місяцях Марко бере на себе до п'ятниці [\(src(3))].
+
+        ## Домовленості
+
+        1. Три ставки лишаються, найм маркетолога відкладено [\(src(1))].
+        2. Таблиця бюджету — до п'ятниці, з колонкою про відкладений найм [\(src(3))].
+        3. Демо для клієнта — три екрани, без прайсу [\(src(5))].
+
+        ### Ціни
+
+        До січня ціни не змінюються, знижку не обіцяємо [\(src(6))]. Клієнт просив коротший перший запуск [\(src(4))].
+
+        Олена окремо нагадала, що без таблиці фінанси не встигнуть погодити план [\(src(2))].
+        """
+    }
+
+    private static func call(
+        id: String,
+        app: String,
+        title: String?,
+        eventTitle: String,
+        calendarName: String,
+        started: Date,
+        duration: Double,
+        names: [String: String],
+        attendees: [String],
+        bookmarks: [Double]?,
+        pieces: [Segment],
+        media: String?
+    ) -> CallRecord {
+        let meta = SessionMeta(
+            app: app,
+            title: title,
+            started: started,
+            duration: duration,
+            language: "uk",
+            hasScreen: false,
+            mediaFolder: media,
+            speakerNames: names,
+            event: EventLink(title: eventTitle, start: started, end: started.addingTimeInterval(duration),
+                             calendar: calendarName, attendees: attendees),
+            bookmarks: bookmarks
+        )
+        return CallRecord(id: id, meta: meta, pieces: pieces)
+    }
+
+    /// A one-second silent file so the call page shows the player instead of the "missing recording" line.
+    private static func writeMedia(ids: [String]) -> [String: String] {
+        guard let home = ProcessInfo.processInfo.environment["ROZMOVA_HOME"] else { return [:] }
+        let root = URL(fileURLWithPath: home, isDirectory: true).appendingPathComponent("DesignMedia", isDirectory: true)
+        var folders: [String: String] = [:]
+        let settings: [String: Any] = [
+            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+            AVSampleRateKey: 44_100,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 64_000,
+        ]
+        for id in ids {
+            let folder = root.appendingPathComponent(id, isDirectory: true)
+            let file = folder.appendingPathComponent("\(id).m4a")
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                if !FileManager.default.fileExists(atPath: file.path) {
+                    let audio = try AVAudioFile(forWriting: file, settings: settings)
+                    if let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 4_096) {
+                        buffer.frameLength = 4_096
+                        try audio.write(from: buffer)
+                    }
+                }
+                folders[id] = folder.path
+            } catch {
+                continue
+            }
+        }
+        return folders
+    }
+}

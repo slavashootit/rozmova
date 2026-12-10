@@ -143,6 +143,27 @@ final class CallLibrary: ObservableObject {
     /// The question the shown answer belongs to (the field may be edited meanwhile).
     private(set) var askedQuestion = ""
 
+    /// In-memory fixture for the design snapshot harness. Does not read or write History.
+    func installDesignPreview(calls: [CallRecord], selection: String) {
+        self.calls = calls
+        self.selection = selection
+    }
+
+    func installDesignAsk(question: String, answer: AskCalls.Answer) {
+        askedQuestion = question
+        askQuery = question
+        askAnswer = answer
+        askBusy = false
+        selection = Self.askID
+    }
+
+    func installDesignReminders(tasks: [CallTaskDraft]) {
+        reminderTasks = tasks
+        reminderBusy = false
+        reminderNote = ""
+        remindersOpen = true
+    }
+
     func askCalls() {
         let q = askQuery
         guard !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !askBusy else { return }

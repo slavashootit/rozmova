@@ -1611,3 +1611,15 @@ private struct RemindersSheet: View {
         .frame(width: 520, height: 460)
     }
 }
+
+extension DesignShots {
+    @ViewBuilder
+    static func cabinetWindow(library: CallLibrary, player: PlayerModel) -> some View {
+        CabinetView(library: library, player: player)
+    }
+
+    @ViewBuilder
+    static func remindersSheet(library: CallLibrary, call: CallRecord) -> some View {
+        RemindersSheet(library: library, call: call)
+    }
+}

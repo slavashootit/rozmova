@@ -7,7 +7,11 @@ enum AIProvider: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    static var current: AIProvider { Prefs.aiProvider }
+    /// Snapshot harness: answer the privacy line without reading Keychain or the local model.
+    static var previewCurrent: AIProvider?
+    static var previewReady: Bool?
+
+    static var current: AIProvider { previewCurrent ?? Prefs.aiProvider }
 
     /// Prefer Apple on-device when no cloud key is set up and the local model is ready.
     /// Does not read `Prefs.aiProvider` (used while resolving the unset default).
@@ -75,6 +79,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
 
     /// Enough is set up to ask for a report. A custom server may work without a key.
     var isReady: Bool {
+        if let previewReady = Self.previewReady { return previewReady }
         switch self {
         case .apple: return AppleOnDevice.isReady
         case .custom: return OpenAICompatible.endpoint(Prefs.aiBaseURL) != nil && !model.isEmpty

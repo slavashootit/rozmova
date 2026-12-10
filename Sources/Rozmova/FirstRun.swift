@@ -350,3 +350,11 @@ private struct FirstRunView: View {
         }
     }
 }
+
+extension DesignShots {
+    @ViewBuilder
+    static func wizardScreen(_ model: FirstRunModel) -> some View {
+        FirstRunView(model: model, onClose: {})
+            .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
