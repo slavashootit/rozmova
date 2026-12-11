@@ -17,3 +17,13 @@ jobs:
         run: swift run RozmovaLogicTests
       - name: swift test
         run: swift test
+      # Temporary: prove once that the release certificate passes the updater's check. Publishes nothing.
+      - name: Release signing check
+        if: github.repository == 'slavashootit/rozmova' && github.event_name == 'push' && github.ref == 'refs/heads/next'
+        env:
+          ROZMOVA_SIGN_P12: ${{ secrets.ROZMOVA_SIGN_P12 }}
+          ROZMOVA_SIGN_PASSWORD: ${{ secrets.ROZMOVA_SIGN_PASSWORD }}
+        run: |
+          ./scripts/import-signing.sh "$RUNNER_TEMP"
+          ROZMOVA_SIGN_IDENTITY="Rozmova Release" ./scripts/package.sh
+          ./scripts/check-release-signature.sh
