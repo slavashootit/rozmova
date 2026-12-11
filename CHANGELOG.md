@@ -5,6 +5,11 @@ Dates are taken from the tagged commits.
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-12
+
+- New look: dark theme, violet accent, two-bubble icon and menu bar signs, sectioned settings that never show API keys
+- Call page with its own player and talk track; Overview period switch; Calendar and People redesigned
+
 - Site: the app's dark violet look and fonts, new screenshots (call page, report, Ask your calls), report models and signed updates described
 - Updates are installed only when the release is signed with the author's certificate; ad-hoc, unsigned,
   foreign or changed files are refused and removed
