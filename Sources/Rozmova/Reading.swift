@@ -9,39 +9,20 @@ struct AskPage: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 18) {
+                    PageTitle(title: tr("Спитай дзвінки", "Ask your calls"),
+                              note: tr("Шукаю в розшифровках і звітах на цьому Маці. ", "Searches transcripts and reports on this Mac. ")
+                                  + AskCalls.privacyLine(provider: AIProvider.current))
                     field
-                    Text(AskCalls.privacyLine(provider: AIProvider.current))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !library.askedQuestion.isEmpty || library.askAnswer != nil || library.askBusy {
-                        tools
-                    }
-                    if !library.askedQuestion.isEmpty {
-                        Text(library.askedQuestion)
-                            .font(.title.weight(.semibold))
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                    }
                     if library.askBusy {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text(tr("Шукаю в дзвінках…", "Searching your calls…"))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    if let answer = library.askAnswer {
+                        busy
+                    } else if let answer = library.askAnswer {
                         answerBody(answer)
-                    } else if !library.askBusy && library.askedQuestion.isEmpty {
-                        Text(tr("Шукаю в розшифровках і звітах на цьому Маці.",
-                                "Searches transcripts and reports on this Mac."))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                    } else {
+                        suggestions
                     }
                 }
-                .frame(maxWidth: 660, alignment: .leading)
+                .frame(maxWidth: 760, alignment: .leading)
                 .padding(.horizontal, 32)
                 .padding(.vertical, 28)
                 .frame(maxWidth: .infinity)
@@ -63,75 +44,134 @@ struct AskPage: View {
     }
 
     private var field: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "sparkle.magnifyingglass")
-                .foregroundStyle(Theme.accent)
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(DS.accent)
                 .accessibilityHidden(true)
-            TextField(placeholder, text: $library.askQuery)
+            TextField("", text: $library.askQuery, prompt: Text(placeholder).foregroundStyle(DS.tertiary))
                 .textFieldStyle(.plain)
-                .font(.title3)
+                .font(DS.font(15))
                 .onSubmit { library.askCalls() }
                 .accessibilityLabel(tr("Питання до дзвінків", "Question for your calls"))
-            if library.askBusy {
-                ProgressView().controlSize(.small)
-            } else {
-                Button(tr("Спитати", "Ask")) { library.askCalls() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(library.askQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
+            Button(tr("Спитати ↵", "Ask ↵")) { library.askCalls() }
+                .buttonStyle(.dsPrimary)
+                .disabled(library.askQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(nsColor: .textBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-        )
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .card(border: DS.borderStrong)
         .disabled(library.askBusy)
     }
 
-    private var tools: some View {
-        HStack(spacing: 12) {
-            Button { library.leaveAskPage() } label: {
-                Label(tr("Назад", "Back"), systemImage: "chevron.left")
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
-            Spacer()
-            if let text = library.askAnswer?.text, !text.isEmpty {
-                Button {
-                    let plain = AnswerCite.normalized(text, hits: library.askAnswer?.hits ?? [])
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(plain, forType: .string)
-                } label: {
-                    Label(tr("Скопіювати відповідь", "Copy answer"), systemImage: "doc.on.doc")
-                }
-                .buttonStyle(.bordered)
+    private var busy: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(library.askedQuestion).font(DS.title(18))
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text(tr("Шукаю в дзвінках…", "Searching your calls…")).foregroundStyle(DS.secondary)
+                Spacer()
+                Button(tr("Скасувати", "Cancel")) { library.cancelAsk() }
+                    .buttonStyle(.ds)
             }
         }
+        .padding(18)
+        .card()
+    }
+
+    private static var examples: [String] {
+        [tr("Про що ми домовились минулого разу?", "What did we agree on last time?"),
+         tr("Що я обіцяв зробити?", "What did I promise to do?"),
+         tr("Які питання лишились відкритими?", "Which questions are still open?"),
+         tr("Коли говорили про бюджет?", "When did we talk about the budget?")]
+    }
+
+    private var suggestions: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(tr("Спробуй запитати", "Try asking")).font(DS.font(12)).foregroundStyle(DS.secondary)
+                FlowRow(spacing: 8) {
+                    ForEach(Self.examples, id: \.self) { example in
+                        Button { ask(example) } label: {
+                            Text(example)
+                                .font(DS.font(13))
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 44)
+                                .card(radius: 16, fill: .clear, border: DS.borderStrong)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            if !library.recentQuestions.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(tr("Нещодавні питання", "Recent questions")).font(DS.font(12)).foregroundStyle(DS.secondary)
+                    ForEach(library.recentQuestions) { recent in
+                        Button { ask(recent.text) } label: {
+                            HStack {
+                                Text(recent.text).lineLimit(1)
+                                Spacer()
+                                Text(Format.dayTime(recent.date)).font(DS.mono()).foregroundStyle(DS.tertiary)
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 44)
+                            .card(radius: 12)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func ask(_ question: String) {
+        library.askQuery = question
+        library.askCalls()
     }
 
     @ViewBuilder
     private func answerBody(_ answer: AskCalls.Answer) -> some View {
-        if !answer.text.isEmpty {
-            ReadingBlocks(text: answer.text, hits: answer.hits)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(library.askedQuestion)
+                .font(DS.title(18))
                 .textSelection(.enabled)
-                .foregroundStyle(answer.fromModel ? Color.primary : Color.orange)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if !answer.text.isEmpty {
+                ReadingBlocks(text: answer.text, hits: answer.hits)
+                    .textSelection(.enabled)
+                    .foregroundStyle(answer.fromModel ? DS.text : DS.warning)
+            }
+            if answer.hits.isEmpty {
+                Text(tr("Нічого схожого в дзвінках не знайшлося. Спробуй інші слова.",
+                        "Nothing similar turned up in your calls. Try other words."))
+                    .foregroundStyle(DS.secondary)
+            }
+            HStack(spacing: 8) {
+                if !answer.text.isEmpty {
+                    Button(tr("Скопіювати відповідь", "Copy answer")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(AnswerCite.normalized(answer.text, hits: answer.hits), forType: .string)
+                    }
+                }
+                Button(tr("Нове питання", "New question")) { library.resetAsk() }
+            }
+            .buttonStyle(DSButtonStyle(height: 40))
+            .padding(.top, 4)
         }
-        if answer.hits.isEmpty {
-            Text(tr("Нічого схожого в дзвінках не знайшлося. Спробуй інші слова.",
-                    "Nothing similar turned up in your calls. Try other words."))
-                .foregroundStyle(.secondary)
-        } else {
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+        if !answer.hits.isEmpty {
             Text(tr("Звідки це", "Sources"))
-                .font(.title3.weight(.semibold))
-                .padding(.top, 8)
+                .font(DS.title(16))
                 .accessibilityAddTraits(.isHeader)
             let groups = AskSources.groups(hits: answer.hits) { id in
-                library.calls.first { $0.id == id }.map { Format.shortDay($0.meta.started) } ?? ""
+                library.calls.first { $0.id == id }.map {
+                    "\(Format.shortDay($0.meta.started)) · \(Format.timeRange($0.meta.started, $0.meta.duration))"
+                } ?? ""
             }
             ForEach(groups) { group in
                 sourceCard(group)
@@ -143,42 +183,48 @@ struct AskPage: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(group.title)
-                    .font(.headline)
+                    .font(DS.font(14, .semibold))
                     .lineLimit(2)
                 Spacer(minLength: 8)
                 Text(group.date)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(DS.mono())
+                    .foregroundStyle(DS.tertiary)
             }
             ForEach(group.passages) { passage in
                 Button { open(passage.hit) } label: {
                     HStack(alignment: .top, spacing: 10) {
                         Text("\(passage.number)")
-                            .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(Theme.accent)
-                            .frame(width: 22, height: 22)
-                            .background(Circle().fill(Theme.accent.opacity(0.16)))
+                            .font(DS.mono(12, medium: true))
+                            .foregroundStyle(DS.accent)
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(DS.accent.opacity(0.16)))
                         VStack(alignment: .leading, spacing: 3) {
                             if passage.hit.isReport {
                                 Text(tr("Звіт", "Report"))
-                                    .font(.subheadline.weight(.medium))
+                                    .font(DS.font(13, .semibold))
                             } else {
                                 HStack(spacing: 8) {
-                                    Text(when(passage.hit))
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.secondary)
                                     Text(passage.hit.speaker)
-                                        .font(.subheadline.weight(.medium))
+                                        .font(DS.font(12, .semibold))
+                                        .foregroundStyle(DS.color(forPerson: passage.hit.speaker))
                                         .lineLimit(1)
+                                    Text(when(passage.hit))
+                                        .font(DS.mono())
+                                        .foregroundStyle(DS.tertiary)
                                 }
                             }
                             Text(passage.hit.text)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
+                                .font(DS.font(13))
+                                .foregroundStyle(DS.secondary)
                                 .lineLimit(4)
                                 .multilineTextAlignment(.leading)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: passage.hit.isReport ? "doc.text" : "play.fill")
+                            .foregroundStyle(DS.accent)
+                            .frame(width: 36, height: 36)
+                            .overlay(Circle().strokeBorder(DS.borderStrong))
+                            .accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
                 }
@@ -189,7 +235,7 @@ struct AskPage: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(Surface(radius: 14))
+        .card(radius: 14)
     }
 
     private func when(_ hit: AskCalls.Hit) -> String {
@@ -277,7 +323,7 @@ private struct ReadingBlocks: View {
             Divider().padding(.vertical, 8)
         case .heading(let level, let title):
             Text(attributed(title))
-                .font(level == 1 ? .title2.weight(.semibold) : level == 2 ? .title3.weight(.semibold) : .headline)
+                .font(DS.title(level == 1 ? 18 : level == 2 ? 16 : 15))
                 .padding(.top, isFirst ? 0 : level == 3 ? 14 : 20)
                 .padding(.bottom, 8)
                 .accessibilityAddTraits(.isHeader)
@@ -287,7 +333,7 @@ private struct ReadingBlocks: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 16, alignment: .trailing)
                 Text(attributed(body))
-                    .font(.title3)
+                    .font(DS.font(14))
                     .lineSpacing(4)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -295,18 +341,18 @@ private struct ReadingBlocks: View {
         case .number(let label, let body):
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(label)
-                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .font(DS.mono(13, medium: true))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 22, alignment: .trailing)
                 Text(attributed(body))
-                    .font(.title3)
+                    .font(DS.font(14))
                     .lineSpacing(4)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.bottom, 8)
         case .paragraph(let body):
             Text(attributed(body))
-                .font(.title3)
+                .font(DS.font(14))
                 .lineSpacing(5)
                 .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -326,7 +372,7 @@ private struct ReadingBlocks: View {
                 }
             case .marker(let number):
                 var container = AttributeContainer()
-                container.font = .caption.weight(.semibold)
+                container.font = DS.mono(12, medium: true)
                 container.foregroundColor = Theme.accent
                 container.backgroundColor = Theme.accent.opacity(0.18)
                 container.underlineStyle = Text.LineStyle(pattern: .solid, color: .clear)

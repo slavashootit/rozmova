@@ -133,6 +133,17 @@ final class CallLibrary: ObservableObject {
     /// People whose full list of voice samples is open on the "Люди" page.
     @Published var openSamples: Set<String> = []
 
+    /// Questions of this run of the app, newest first. Not saved to disk.
+    @Published private(set) var recentQuestions: [RecentQuestion] = []
+    struct RecentQuestion: Identifiable, Equatable {
+        let text: String
+        let date: Date
+        var id: String { text }
+    }
+    /// The search in progress, so "Cancel" can stop waiting for it.
+    private var askTask: Task<Void, Never>?
+    private var askGeneration = 0
+
     /// "Ask your calls" field + answer.
     @Published var askQuery = ""
     @Published var askBusy = false
@@ -208,14 +219,38 @@ final class CallLibrary: ObservableObject {
         askedQuestion = q
         askQuery = ""
         selection = Self.askID
+        recentQuestions.removeAll { $0.text == q }
+        recentQuestions.insert(RecentQuestion(text: q, date: Date()), at: 0)
+        recentQuestions = Array(recentQuestions.prefix(5))
         let snapshot = calls
-        Task {
+        askGeneration += 1
+        let generation = askGeneration
+        askTask = Task {
             let answer = await AskCalls.answer(query: q, calls: snapshot, earlier: earlier)
             await MainActor.run {
+                // A cancelled search that answers late is ignored.
+                guard generation == self.askGeneration else { return }
                 self.askAnswer = answer
                 self.askBusy = false
             }
         }
+    }
+
+    /// Stops waiting and gives the question back to the field.
+    func cancelAsk() {
+        guard askBusy else { return }
+        askGeneration += 1
+        askTask?.cancel()
+        askBusy = false
+        askQuery = askedQuestion
+        askedQuestion = ""
+    }
+
+    /// Back to the empty page, ready for a new question.
+    func resetAsk() {
+        askAnswer = nil
+        askedQuestion = ""
+        askQuery = ""
     }
 
     func prepareReminders(for call: CallRecord) {
