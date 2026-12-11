@@ -61,6 +61,7 @@ public enum DesignShots {
         all.append(Spec(scene: "call", english: false, dark: true, size: CGSize(width: 960, height: 600)))
         all.append(Spec(scene: "overview", english: false, dark: true, size: CGSize(width: 960, height: 600)))
         all.append(Spec(scene: "call", english: true, dark: true, size: wide))
+        all.append(Spec(scene: "guest", english: false, dark: true, size: wide))
         all.append(Spec(scene: "reminders", english: false, dark: true, size: CGSize(width: 520, height: 460)))
         all.append(Spec(scene: "wizard", english: false, dark: true, size: CGSize(width: 520, height: 420)))
         all.append(Spec(scene: "wizard-test", english: false, dark: true, size: CGSize(width: 520, height: 420)))
@@ -80,6 +81,12 @@ public enum DesignShots {
         case "call", "analysis", "stats", "participants":
             library.installDesignPreview(calls: fixture.calls, selection: fixture.calls[0].id)
             player.tab = ["analysis": CabinetTab.analysis, "stats": .stats, "participants": .people][spec.scene] ?? .transcript
+            return AnyView(cabinetWindow(library: library, player: player)
+                .background(Color(nsColor: .windowBackgroundColor)))
+        case "guest":
+            library.installDesignPreview(calls: fixture.calls, selection: fixture.calls[1].id)
+            library.installDesignPeople(fixture.people)
+            player.tab = .people
             return AnyView(cabinetWindow(library: library, player: player)
                 .background(Color(nsColor: .windowBackgroundColor)))
         case "overview", "calendar", "people", "ask":
@@ -289,8 +296,8 @@ private enum Fixture {
     @MainActor private static func writeExtras(plan: CallRecord, english: Bool, day: (Int, Int, Int) -> Date) {
         guard let home = ProcessInfo.processInfo.environment["ROZMOVA_HOME"] else { return }
         let report = english
-            ? "## Summary\nThe quarter budget stays flat; the hire waits until April.\n\n## Who does what\n- **Marko Shevchenko**: month-by-month budget table, by Friday\n- **Olena Koval**: sign off the table with finance\n\n## Open questions\n- Do we need a fourth seat in April?"
-            : "## Підсумок\nБюджет кварталу не росте, найм відкладено до квітня.\n\n## Хто що робить\n- **Марко Шевченко**: таблиця бюджету по місяцях, до п'ятниці\n- **Олена Коваль**: погодити таблицю з фінансами\n\n## Відкриті питання\n- Чи потрібна четверта ставка у квітні?"
+            ? "**Quarter plan** (budget and demo; Olena, Marko)\n\n**In short.** The quarter budget stays flat; the hire waits until April.\n\n**Who does what**\n- **Marko Shevchenko:** month-by-month budget table, by Friday\n- **Olena Koval:** sign off the table with finance\n\n**Open questions**\n- Do we need a fourth seat in April?"
+            : "**План кварталу** (бюджет і демо; Олена, Марко)\n\n**Коротко.** Бюджет кварталу не росте, найм відкладено до квітня. Клієнту показуємо демо без прайсу.\n\n**Хто що робить**\n- **Марко Шевченко:** таблиця бюджету по місяцях, до п'ятниці\n- **Олена Коваль:** погодити таблицю з фінансами\n\n**Відкриті питання**\n- Чи потрібна четверта ставка у квітні?"
         let file = Analyst.file(plan.layout)
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? report.write(to: file, atomically: true, encoding: .utf8)

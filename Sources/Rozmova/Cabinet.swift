@@ -59,10 +59,48 @@ enum CabinetTab: Hashable {
     case transcript, analysis, stats, people
 }
 
+/// Where playback is. Kept apart from `PlayerModel` so that only the player bar redraws
+/// while the recording runs.
+@MainActor
+final class PlayerClock: ObservableObject {
+    @Published var time = 0.0
+    @Published var playing = false
+    @Published var rate: Float = 1
+}
+
 /// One AVPlayer for the selected call; clicking a line seeks it.
 @MainActor
 final class PlayerModel: ObservableObject {
     let player = AVPlayer()
+    let clock = PlayerClock()
+    private var timeObserver: Any?
+    private var rateObserver: NSKeyValueObservation?
+
+    init() {
+        let clock = self.clock
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { time in
+            MainActor.assumeIsolated { clock.time = time.seconds.isFinite ? time.seconds : 0 }
+        }
+        rateObserver = player.observe(\.timeControlStatus) { player, _ in
+            let playing = player.timeControlStatus != .paused
+            Task { @MainActor in clock.playing = playing }
+        }
+    }
+
+    deinit {
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+    }
+
+    func toggle() {
+        if player.timeControlStatus == .paused { player.play() } else { player.pause() }
+    }
+
+    func setRate(_ rate: Float) {
+        clock.rate = rate
+        player.defaultRate = rate
+        if player.timeControlStatus != .paused { player.rate = rate }
+    }
+
     @Published var tab = CabinetTab.transcript
     @Published private(set) var url: URL?
 
@@ -76,6 +114,7 @@ final class PlayerModel: ObservableObject {
             player.pause()
             self.url = url
             player.replaceCurrentItem(with: url.map { AVPlayerItem(url: $0) })
+            clock.time = 0
         }
         if let cue {
             let seconds = cue
@@ -87,6 +126,7 @@ final class PlayerModel: ObservableObject {
     /// Moves to a moment without starting playback (a search match).
     func seek(to seconds: Double) {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+        clock.time = seconds
     }
 
     /// Counts playbacks, so a short sample does not pause something started after it.
@@ -408,291 +448,8 @@ private struct Stat: View {
     }
 }
 
-// MARK: - Call
-
-private struct CallDetail: View {
-    let call: CallRecord
-    @ObservedObject var library: CallLibrary
-    @ObservedObject var player: PlayerModel
-
-    private var media: (url: URL, isVideo: Bool)? {
-        let fm = FileManager.default
-        if fm.fileExists(atPath: call.layout.video.path) { return (call.layout.video, true) }
-        if fm.fileExists(atPath: call.layout.audio.path) { return (call.layout.audio, false) }
-        return nil
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            if !call.pieces.isEmpty {
-                TalkStrip(call: call, player: player, canSeek: media != nil)
-            }
-            if let marks = call.meta.bookmarks, !marks.isEmpty {
-                BookmarkList(call: call, player: player, canSeek: media != nil)
-            }
-            if let media {
-                PlayerView(player: player.player)
-                    .frame(height: media.isVideo ? 300 : 56)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
-            } else {
-                Label(call.meta.mediaDeleted == true
-                        ? tr("Запис видалено. Розшифровка, статистика й учасники збережені.",
-                             "Recording deleted. Transcript, statistics and participants are kept.")
-                        : tr("Запису немає на місці (переміщено або видалено). Розшифровка, статистика й учасники збережені.",
-                             "Recording is missing (moved or deleted). Transcript, statistics and participants are kept."),
-                      systemImage: "checkmark.circle")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Picker("", selection: $player.tab) {
-                Text(tr("Розшифровка", "Transcript")).tag(CabinetTab.transcript)
-                Text(tr("Аналіз", "Report")).tag(CabinetTab.analysis)
-                Text(tr("Статистика", "Statistics")).tag(CabinetTab.stats)
-                Text(tr("Учасники", "Participants")).tag(CabinetTab.people)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 520)
-
-            Group {
-                switch player.tab {
-                case .transcript: TranscriptView(call: call, player: player, query: library.query)
-                case .analysis: AnalysisView(call: call)
-                case .stats: StatsView(call: call)
-                case .people: PeopleView(call: call, library: library, player: player)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .task(id: call.id) {
-            player.load(media?.url)
-        }
-        .confirmationDialog(tr("Видалити запис цього дзвінка?", "Delete this call's recording?"), isPresented: $library.askDeleteMedia) {
-            Button(tr("Видалити запис", "Delete Recording"), role: .destructive) {
-                player.load(nil)
-                library.deleteMedia(of: call.id)
-            }
-            Button(tr("Скасувати", "Cancel"), role: .cancel) {}
-        } message: {
-            Text(tr("Відео й аудіо потраплять у Смітник. Розшифровка, статистика й учасники залишаться.", "Video and audio go to the Trash. The transcript, statistics and participants stay."))
-        }
-        .confirmationDialog(tr("Видалити дзвінок повністю?", "Delete the whole call?"), isPresented: $library.askDeleteCall) {
-            Button(tr("Видалити все", "Delete Everything"), role: .destructive) {
-                player.load(nil)
-                library.deleteCall(call.id)
-            }
-            Button(tr("Скасувати", "Cancel"), role: .cancel) {}
-        } message: {
-            Text(tr("У Смітник потраплять і запис, і розшифровка зі статистикою: дзвінок зникне з «Огляду».", "The recording, transcript and statistics go to the Trash; the call disappears from “Overview”."))
-        }
-        .sheet(isPresented: $library.remindersOpen) {
-            RemindersSheet(library: library, call: call)
-        }
-    }
-
-    private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
-            AppBadge(app: call.meta.app, size: 44)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(call.title)
-                    .font(.title2.weight(.semibold))
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                FlowRow(spacing: 6) {
-                    Chip(icon: "calendar", text: Format.day(call.meta.started))
-                    Chip(icon: "clock", text: Format.timeRange(call.meta.started, call.meta.duration))
-                    Chip(icon: "timer", text: Format.minutes(call.meta.duration))
-                    if call.speakers.count > 1 {
-                        Button { player.tab = .people } label: {
-                            HStack(spacing: -7) {
-                                ForEach(call.speakers.prefix(5), id: \.self) { speaker in
-                                    Avatar(name: call.name(of: speaker),
-                                           color: call.color(of: speaker), size: 22)
-                                        .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 2))
-                                }
-                            }
-                            .padding(.leading, 4)
-                        }
-                        .buttonStyle(.plain)
-                        .help(call.speakers.map { call.name(of: $0) }.joined(separator: ", "))
-                        .accessibilityLabel(tr("Учасники", "Participants"))
-                    }
-                    if let calendar = call.meta.event?.calendar {
-                        Chip(icon: "calendar.badge.checkmark", text: calendar)
-                            .help(tr("Назва дзвінка — з події в Календарі macOS", "Call name taken from a macOS Calendar event"))
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Menu {
-                if media != nil {
-                    Button(tr("Відео й аудіо у Finder", "Video and Audio in Finder")) { NSWorkspace.shared.open(call.layout.mediaFolder) }
-                }
-                Button(tr("Відкрити .txt", "Open .txt")) { NSWorkspace.shared.open(call.layout.transcript) }
-                if !call.pieces.isEmpty {
-                    Button(tr("Скопіювати розшифровку", "Copy Transcript")) {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(call.clipboardText, forType: .string)
-                    }
-                    Menu(tr("Експортувати…", "Export…")) {
-                        Button("Markdown") { CallExport.presentSavePanel(for: call, format: .markdown) }
-                        Button("SRT") { CallExport.presentSavePanel(for: call, format: .srt) }
-                        Button("VTT") { CallExport.presentSavePanel(for: call, format: .vtt) }
-                        Button("TXT") { CallExport.presentSavePanel(for: call, format: .txt) }
-                    }
-                }
-                if !call.pieces.isEmpty, AIProvider.current.isReady {
-                    Button(Analyst.load(call.layout) == nil ? tr("Зробити звіт про дзвінок", "Create Call Report") : tr("Зробити звіт заново", "Redo Report")) {
-                        player.tab = .analysis
-                        Task { await Analyst.shared.run(call.layout) }
-                    }
-                }
-                if Analyst.load(call.layout) != nil || !call.pieces.isEmpty {
-                    Button(tr("Додати задачі в Нагадування…", "Add tasks to Reminders…")) {
-                        library.prepareReminders(for: call)
-                    }
-                }
-                if call.layout.hasTracks {
-                    Divider()
-                    Button(tr("Розшифрувати заново", "Transcribe Again")) { library.onReprocess(call.layout) }
-                }
-                Divider()
-                if media != nil || call.layout.hasTracks {
-                    Button(tr("Видалити запис (відео й аудіо)…", "Delete Recording (Video and Audio)…")) { library.askDeleteMedia = true }
-                }
-                Button(tr("Видалити дзвінок повністю…", "Delete Whole Call…"), role: .destructive) { library.askDeleteCall = true }
-            } label: {
-                Label(tr("Дії", "Actions"), systemImage: "ellipsis.circle")
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-        }
-    }
-}
-
-/// Who spoke when, across the whole call. A click jumps the recording there (when it exists).
-private struct TalkStrip: View {
-    let call: CallRecord
-    @ObservedObject var player: PlayerModel
-    let canSeek: Bool
-
-    var body: some View {
-        let total = max(call.meta.duration, call.turns.last?.end ?? 1, 1)
-        VStack(alignment: .leading, spacing: 6) {
-            GeometryReader { box in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.06))
-                    ForEach(Array(call.turns.enumerated()), id: \.offset) { _, turn in
-                        Rectangle()
-                            .fill(call.color(of: turn.speaker))
-                            .frame(width: max(1.5, box.size.width * (turn.end - turn.start) / total))
-                            .offset(x: box.size.width * turn.start / total)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-                .contentShape(Rectangle())
-                .onTapGesture { point in
-                    guard canSeek else { return }
-                    player.play(from: total * Double(point.x / max(box.size.width, 1)))
-                }
-            }
-            .frame(height: 12)
-            HStack(spacing: 14) {
-                ForEach(call.speakers, id: \.self) { speaker in
-                    HStack(spacing: 5) {
-                        Circle().fill(call.color(of: speaker)).frame(width: 7, height: 7)
-                        Text(call.name(of: speaker)).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct Turn: Identifiable {
-    let id: Int
-    let segment: Segment
-}
-
-private struct BookmarkList: View {
-    let call: CallRecord
-    @ObservedObject var player: PlayerModel
-    let canSeek: Bool
-
-    private var clusters: [Bookmarks.Cluster] {
-        Bookmarks.clusters(marks: call.meta.bookmarks ?? [], turns: call.turns) { call.name(of: $0) }
-    }
-
-    var body: some View {
-        let rows = clusters
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "bookmark.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                Text(tr("Важливі моменти", "Important moments"))
-                    .font(.subheadline.weight(.semibold))
-            }
-            .accessibilityElement(children: .combine)
-            // A scroll view takes all the height offered, so use one only for a long list.
-            let list = VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, cluster in
-                    clusterRow(cluster)
-                }
-            }
-            if rows.count > 3 {
-                ScrollView { list }.frame(height: 116)
-            } else {
-                list
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(Surface(radius: 12))
-    }
-
-    private func span(_ cluster: Bookmarks.Cluster) -> String {
-        let start = Timecode.short(cluster.start)
-        guard cluster.marks.count > 1, cluster.end - cluster.start >= 1 else { return start }
-        return "\(start)–\(Timecode.short(cluster.end))"
-    }
-
-    private func clusterRow(_ cluster: Bookmarks.Cluster) -> some View {
-        Button {
-            guard canSeek else { return }
-            player.play(from: cluster.start)
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(span(cluster))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .frame(width: 96, alignment: .leading)
-                VStack(alignment: .leading, spacing: 1) {
-                    if !cluster.speaker.isEmpty {
-                        Text(cluster.speaker).font(.caption.weight(.semibold)).lineLimit(1)
-                    }
-                    if !cluster.preview.isEmpty {
-                        Text(cluster.preview).font(.callout).lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(tr("Слухати з \(span(cluster)), \(cluster.speaker): \(cluster.preview)",
-                               "Play from \(span(cluster)), \(cluster.speaker): \(cluster.preview)"))
-    }
-}
-
 /// Chips that wrap onto the next line instead of running off a narrow window.
-private struct FlowRow: SwiftUI.Layout {
+struct FlowRow: SwiftUI.Layout {
     var spacing: CGFloat = 6
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: SwiftUI.Layout.Subviews, cache: inout ()) -> CGSize {
@@ -733,290 +490,6 @@ private struct FlowRow: SwiftUI.Layout {
             x += size.width
             row = max(row, size.height)
         }
-    }
-}
-
-private struct TranscriptView: View {
-    let call: CallRecord
-    @ObservedObject var player: PlayerModel
-    /// The sidebar search: matches are highlighted and the first one is scrolled to.
-    let query: String
-
-    var body: some View {
-        if call.pieces.isEmpty {
-            // Calls transcribed before segments were kept: show the plain text.
-            ScrollView {
-                Text((try? String(contentsOf: call.layout.transcript, encoding: .utf8)) ?? tr("Розшифровки ще немає.", "No transcript yet."))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        } else {
-            let turns = call.turns.enumerated().map { Turn(id: $0.offset, segment: $0.element) }
-            let bookmarked = Bookmarks.highlights(turns: call.turns, bookmarks: call.meta.bookmarks ?? [])
-            let needle = query.trimmingCharacters(in: .whitespaces)
-            let firstMatch = needle.isEmpty ? nil : turns.first(where: {
-                $0.segment.text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-            })
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 16) {
-                        ForEach(turns) { item in
-                            let turn = item.segment
-                            let name = call.name(of: turn.speaker)
-                            let color = call.color(of: turn.speaker)
-                            let marked = bookmarked.contains(item.id)
-                            HStack(alignment: .top, spacing: 12) {
-                                Avatar(name: name, color: color, size: 30)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 8) {
-                                        Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(color)
-                                        if marked {
-                                            Image(systemName: "bookmark.fill")
-                                                .font(.caption2)
-                                                .foregroundStyle(.orange)
-                                                .accessibilityLabel(tr("Позначений момент", "Bookmarked moment"))
-                                        }
-                                        Spacer(minLength: 8)
-                                        Button {
-                                            player.play(from: turn.start)
-                                        } label: {
-                                            Text(Timecode.short(turn.start))
-                                                .font(.caption.monospacedDigit())
-                                        }
-                                        .buttonStyle(.plain)
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityLabel(tr("Слухати з \(Timecode.string(turn.start))",
-                                                               "Play from \(Timecode.string(turn.start))"))
-                                    }
-                                    Text(Self.highlight(turn.text, needle))
-                                        .textSelection(.enabled)
-                                        .lineSpacing(4)
-                                        .frame(maxWidth: 680, alignment: .leading)
-                                }
-                            }
-                            .padding(.vertical, 2)
-                            .padding(.leading, marked ? 10 : 0)
-                            .overlay(alignment: .leading) {
-                                if marked {
-                                    Capsule().fill(Color.orange).frame(width: 3).padding(.vertical, 6)
-                                }
-                            }
-                            .id(item.id)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-                // Opened from a source of an answer: straight to that replica.
-                .task(id: player.reveal) {
-                    guard let seconds = player.reveal,
-                          let index = Bookmarks.turnIndex(at: seconds, in: call.turns) else { return }
-                    // The page is still being laid out (the player loads above the list), and a lazy
-                    // list ignores a scroll that comes too early: try again once it has settled.
-                    for delay in [150, 500, 1100] {
-                        try? await Task.sleep(for: .milliseconds(delay))
-                        guard !Task.isCancelled else { return }
-                        proxy.scrollTo(index, anchor: .center)
-                    }
-                    player.reveal = nil
-                }
-                // Opened from a search: straight to the first match, player cued there.
-                .task(id: "\(call.id)|\(needle)") {
-                    guard let firstMatch else { return }
-                    try? await Task.sleep(for: .milliseconds(300))
-                    withAnimation { proxy.scrollTo(firstMatch.id, anchor: .center) }
-                    player.seek(to: firstMatch.segment.start)
-                }
-            }
-        }
-    }
-
-    private static func highlight(_ text: String, _ needle: String) -> AttributedString {
-        var result = AttributedString(text)
-        guard !needle.isEmpty else { return result }
-        var from = result.startIndex
-        while from < result.endIndex,
-              let range = result[from...].range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) {
-            result[range].backgroundColor = Color.yellow.opacity(0.35)
-            from = range.upperBound
-        }
-        return result
-    }
-}
-
-private struct StatsView: View {
-    let call: CallRecord
-
-    var body: some View {
-        if let stats = call.stats {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Card(tr("Хто скільки говорив", "Who talked how much"), subtitle: nil) { shares(stats) }
-                    tiles(stats)
-                    if stats.pace.count > 1 {
-                        Card(tr("Твій темп по хвилинах", "Your pace by minute"), subtitle: tr("слів за хвилину", "words per minute")) { pace(stats) }
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-        } else {
-            Text(tr("Статистика є лише для дзвінків, розшифрованих новою версією. Меню «Дії» → «Розшифрувати заново», поки технічні файли ще не очищені.",
-                    "Statistics exist only for calls transcribed by the new version. Use “Actions” → “Transcribe Again” while the technical files are still there."))
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func shares(_ stats: CallStats) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            GeometryReader { geometry in
-                HStack(spacing: 2) {
-                    ForEach(stats.shares) { share in
-                        Rectangle()
-                            .fill(call.color(of: share.id))
-                            .frame(width: max(2, (geometry.size.width - CGFloat(stats.shares.count) * 2) * CGFloat(share.fraction)))
-                    }
-                }
-                .clipShape(Capsule())
-            }
-            .frame(height: 14)
-            ForEach(stats.shares) { share in
-                HStack(spacing: 8) {
-                    Circle().fill(call.color(of: share.id)).frame(width: 9, height: 9)
-                    Text(call.name(of: share.id))
-                    Spacer()
-                    Text("\(Int((share.fraction * 100).rounded()))% · \(Format.minutes(share.seconds))")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private func tiles(_ stats: CallStats) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 12)], spacing: 12) {
-            Tile(icon: "speedometer", tint: .orange, title: tr("Твій темп", "Your pace"),
-                 value: stats.myPace.map { tr("\($0) сл/хв", "\($0) wpm") } ?? "—",
-                 note: tr("комфортно", "comfortable") + " \(Int(CallStats.paceRange.lowerBound))–\(Int(CallStats.paceRange.upperBound))")
-            Tile(icon: "questionmark.bubble.fill", tint: .green, title: tr("Запитання", "Questions"),
-                 value: "\(stats.questionsMine) / \(stats.questionsTheirs)", note: tr("ти поставив / тобі", "you asked / asked you"))
-            Tile(icon: "bolt.horizontal.fill", tint: .pink, title: tr("Перебивання", "Interruptions"),
-                 value: "\(stats.interruptedByMe) / \(stats.interruptedMe)", note: tr("ти перебив / тебе", "by you / of you"))
-            Tile(icon: "hourglass", tint: .indigo, title: tr("Пауза перед відповіддю", "Pause before reply"),
-                 value: stats.responsePause.map { String(format: tr("%.1f с", "%.1f s"), $0) } ?? "—", note: tr("в середньому", "on average"))
-            Tile(icon: "text.bubble.fill", tint: .blue, title: tr("Найдовший монолог", "Longest monologue"),
-                 value: stats.longest.map { Format.minutes($0.seconds) } ?? "—",
-                 note: stats.longest.map { "\(call.name(of: $0.speaker)), " + tr("з", "from") + " \(Timecode.string($0.start))" } ?? "")
-            Tile(icon: "exclamationmark.bubble.fill", tint: .red, title: tr("Слова-паразити", "Filler words"),
-                 value: "\(stats.fillers.reduce(0) { $0 + $1.count })",
-                 note: stats.fillers.prefix(3).map { tr("«\($0.word)»", "“\($0.word)”") + " \($0.count)" }.joined(separator: ", "))
-        }
-    }
-
-    private func pace(_ stats: CallStats) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Chart {
-                ForEach(stats.pace) { point in
-                    LineMark(x: .value(tr("Хвилина", "Minute"), point.minute), y: .value(tr("Слів за хвилину", "Words per minute"), point.wpm))
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(Color.orange)
-                    PointMark(x: .value(tr("Хвилина", "Minute"), point.minute), y: .value(tr("Слів за хвилину", "Words per minute"), point.wpm))
-                        .foregroundStyle(CallStats.paceRange.contains(point.wpm) ? Color.orange : Color.red)
-                }
-                RuleMark(y: .value(tr("Нижня межа", "Lower limit"), CallStats.paceRange.lowerBound))
-                    .foregroundStyle(.secondary)
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                RuleMark(y: .value(tr("Верхня межа", "Upper limit"), CallStats.paceRange.upperBound))
-                    .foregroundStyle(.secondary)
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            }
-            .chartXAxisLabel(tr("хвилина дзвінка", "minute of the call"))
-            .frame(height: 200)
-            let outside = stats.pace.filter { !CallStats.paceRange.contains($0.wpm) }
-            if !outside.isEmpty {
-                Text(tr("Поза комфортним темпом: ", "Outside the comfortable pace: ") + outside.prefix(12)
-                    .map { tr("\($0.minute) хв — \(Int($0.wpm))", "min \($0.minute): \(Int($0.wpm))") }.joined(separator: ", "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-private struct PeopleView: View {
-    let call: CallRecord
-    @ObservedObject var library: CallLibrary
-    @ObservedObject var player: PlayerModel
-
-    /// Where this voice speaks longest: the best few seconds to recognize it by.
-    private func longest(of speaker: String) -> Double? {
-        call.turns.filter { $0.speaker == speaker }.max { ($0.end - $0.start) < ($1.end - $1.start) }?.start
-    }
-
-    /// An earlier voice of this call that already carries the same name.
-    private func twin(of speaker: String) -> String? {
-        let name = call.meta.speakerNames?[speaker] ?? ""
-        guard !name.isEmpty, speaker != Transcriber.me else { return nil }
-        return call.speakers.prefix { $0 != speaker }
-            .first { $0 != Transcriber.me && call.meta.speakerNames?[$0] == name }
-    }
-
-    var body: some View {
-        Form {
-            Section {
-                ForEach(call.speakers, id: \.self) { speaker in
-                    HStack(spacing: 10) {
-                        Avatar(name: call.name(of: speaker), color: call.color(of: speaker), size: 26)
-                        TextField(Labels.speaker(speaker), text: Binding(
-                            get: { call.meta.speakerNames?[speaker] ?? "" },
-                            set: { library.rename(speaker, to: $0, in: call.id) }
-                        ), prompt: Text(tr("Ім'я", "Name")))
-                        if player.url != nil, let start = longest(of: speaker) {
-                            Button { player.sample(from: start) } label: { Image(systemName: "play.circle") }
-                                .buttonStyle(.borderless)
-                                .help(tr("Послухати кілька секунд цього голосу", "Play a few seconds of this voice"))
-                        }
-                        if speaker != Transcriber.me, (call.meta.speakerNames?[speaker] ?? "").isEmpty {
-                            let ideas = library.nameIdeas(for: call)
-                            if !ideas.isEmpty {
-                                Menu {
-                                    ForEach(ideas, id: \.self) { name in
-                                        Button(name) { library.rename(speaker, to: name, in: call.id) }
-                                    }
-                                } label: {
-                                    Image(systemName: "person.crop.circle.badge.plus")
-                                }
-                                .menuStyle(.borderlessButton)
-                                .fixedSize()
-                                .help(tr("Обрати з учасників зустрічі та вже знайомих людей", "Pick from meeting guests and people you know"))
-                            }
-                        }
-                        if let twin = twin(of: speaker) {
-                            Button(tr("Це одна людина — об'єднати", "Same person: merge")) { library.merge(speaker, into: twin, in: call.id) }
-                                .help(tr("Усе сказане цим голосом перейде до «\(call.name(of: twin))» вище: одна людина, один рядок.", "Everything this voice said moves to “\(call.name(of: twin))” above: one person, one row."))
-                        } else if (call.meta.recognized ?? []).contains(speaker) {
-                            Text(tr("впізнано за голосом", "recognized by voice"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Button(tr("Так", "Yes")) { library.confirm(speaker, in: call.id) }
-                                .help(tr("Підтвердити: цей запис голосу допоможе впізнавати людину надалі. Якщо не так — просто виправ ім'я.", "Confirm: this voice sample will help recognize them later. If wrong, just fix the name."))
-                        } else if let guess = call.meta.suggested?[speaker],
-                                  (call.meta.speakerNames?[speaker] ?? "").isEmpty {
-                            Text(tr("не впевнений", "not sure"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Button(tr("Схоже на «\(guess)»?", "Sounds like “\(guess)”?")) { library.confirm(speaker, in: call.id) }
-                                .help(tr("Голос схожий, але не настільки, щоб підписати самому. Натисни, якщо це справді ця людина.", "Similar, but not enough to name automatically. Click if it really is them."))
-                        }
-                    }
-                }
-            } footer: {
-                Text(tr("Імена потрапляють у розшифровку цього дзвінка, у .txt і в «Огляд» → «Люди». Rozmova запам'ятовує голоси, які ти назвав або підтвердив, і підписує їх у наступних дзвінках лише тоді, коли певна. Якщо голос лише схожий — запропонує ім'я, а незнайомий лишить без імені.",
-                        "Names go into this call's transcript, the .txt and “Overview” → “People”. Rozmova remembers voices you named or confirmed and names them in later calls only when sure. A similar voice gets a suggestion; an unknown one stays unnamed."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
     }
 }
 
@@ -1173,34 +646,6 @@ struct Card<Content: View>: View {
     }
 }
 
-private struct Tile: View {
-    let icon: String
-    let tint: Color
-    let title: String
-    let value: String
-    let note: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 22, height: 22)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(tint.gradient))
-                Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
-            if !note.isEmpty {
-                Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .modifier(Surface(radius: 14))
-    }
-}
-
 struct Chip: View {
     let icon: String
     let text: String
@@ -1265,12 +710,12 @@ enum AppStyle {
 
 /// The system AVPlayerView with its usual controls. SwiftUI's VideoPlayer wraps the same class
 /// but crashes in an app built with `swift build`.
-private struct PlayerView: NSViewRepresentable {
+struct PlayerView: NSViewRepresentable {
     let player: AVPlayer
 
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
-        view.controlsStyle = .inline
+        view.controlsStyle = .floating
         view.player = player
         return view
     }
@@ -1342,153 +787,9 @@ enum Format {
     }
 }
 
-// MARK: - Analysis
-
-/// The model's report on the call: every question discussed, decisions, who does what.
-private struct AnalysisView: View {
-    let call: CallRecord
-    @ObservedObject private var analyst = Analyst.shared
-
-    var body: some View {
-        let layout = call.layout
-        let running = analyst.running.contains(call.id)
-        // `version` changes after every finished report, so the file is read again.
-        let report = analyst.version >= 0 ? Analyst.load(layout) : nil
-        Group {
-            if running {
-                VStack(spacing: 10) {
-                    ProgressView()
-                    Text(tr("\(AIProvider.current.name) читає розшифровку й пише звіт. Для години розмови це зазвичай кілька хвилин.",
-                            "\(AIProvider.current.name) is reading the transcript and writing the report. An hour of talk usually takes a few minutes."))
-                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let report {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        if let error = analyst.errors[call.id] {
-                            Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
-                        }
-                        Spacer()
-                        Button(tr("Скопіювати", "Copy")) {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(report, forType: .string)
-                        }
-                        Button(tr("Відкрити .md", "Open .md")) { NSWorkspace.shared.open(Analyst.file(layout)) }
-                        if AIProvider.current.isReady {
-                            Button(tr("Зробити заново", "Redo")) { Task { await analyst.run(layout) } }
-                        }
-                    }
-                    .controlSize(.small)
-                    ScrollView {
-                        MarkdownBlocks(text: report)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.trailing, 12)
-                            .textSelection(.enabled)
-                    }
-                }
-            } else {
-                VStack(spacing: 12) {
-                    Image(systemName: "doc.text.magnifyingglass").font(.system(size: 30)).foregroundStyle(.secondary)
-                    if call.pieces.isEmpty {
-                        Text(tr("Немає розшифровки, тож аналізувати нічого.", "No transcript, so there is nothing to analyze.")).foregroundStyle(.secondary)
-                    } else if !AIProvider.current.isReady {
-                        Text(AIProvider.current.setupHint)
-                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        if AIProvider.current == .apple, let url = AppleOnDevice.availability.settingsURL {
-                            Button(tr("Відкрити System Settings", "Open System Settings")) {
-                                NSWorkspace.shared.open(url)
-                            }
-                        }
-                    } else {
-                        Text(tr("Докладний звіт про дзвінок: усі обговорені питання, домовленості, хто що робить.",
-                                "A detailed call report: every topic discussed, agreements, who does what."))
-                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        if let warn = AppleOnDevice.ukrainianWarning(forTranscriptLanguage: call.meta.language),
-                           AIProvider.current == .apple {
-                            Text(warn).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center)
-                        }
-                        Button(tr("Зробити звіт", "Create Report")) { Task { await analyst.run(layout) } }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    if let error = analyst.errors[call.id] {
-                        Text(error).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center)
-                    }
-                }
-                .frame(maxWidth: 460)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-    }
-}
-
-/// Just enough Markdown for the report: headings, bullets, paragraphs, inline bold/italic.
-private struct MarkdownBlocks: View {
-    let text: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, raw in
-                line(raw)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func line(_ raw: String) -> some View {
-        let trimmed = raw.trimmingCharacters(in: .whitespaces)
-        let indent = CGFloat(raw.prefix(while: { $0 == " " }).count / 2) * 16
-        if trimmed.isEmpty {
-            Color.clear.frame(height: 2)
-        } else if trimmed == "---" {
-            Divider().padding(.vertical, 4)
-        } else if trimmed.hasPrefix("### ") {
-            inline(String(trimmed.dropFirst(4))).font(.headline).padding(.top, 4)
-        } else if trimmed.hasPrefix("## ") {
-            inline(String(trimmed.dropFirst(3))).font(.title3.weight(.semibold)).padding(.top, 8)
-        } else if trimmed.hasPrefix("# ") {
-            inline(String(trimmed.dropFirst(2))).font(.title2.weight(.bold)).padding(.top, 12)
-        } else if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("•").foregroundStyle(.secondary)
-                inline(String(trimmed.dropFirst(2)))
-            }
-            .padding(.leading, indent)
-        } else if let item = Self.numberedItem(trimmed) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(item.0)
-                    .font(.body.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .frame(width: 22, alignment: .trailing)
-                inline(item.1)
-            }
-            .padding(.leading, indent)
-        } else {
-            inline(trimmed).padding(.leading, indent)
-        }
-    }
-
-    private static func numberedItem(_ trimmed: String) -> (String, String)? {
-        guard let dot = trimmed.firstIndex(of: ".") else { return nil }
-        let label = trimmed[..<dot]
-        guard !label.isEmpty, label.allSatisfy(\.isNumber), label.count <= 3 else { return nil }
-        let rest = trimmed[trimmed.index(after: dot)...].trimmingCharacters(in: .whitespaces)
-        guard !rest.isEmpty else { return nil }
-        return (String(label), rest)
-    }
-
-    private func inline(_ string: String) -> Text {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        if let attributed = try? AttributedString(markdown: string, options: options) {
-            return Text(attributed)
-        }
-        return Text(string)
-    }
-}
-
 // MARK: - Reminders sheet
 
-private struct RemindersSheet: View {
+struct RemindersSheet: View {
     @ObservedObject var library: CallLibrary
     let call: CallRecord
 
