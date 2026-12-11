@@ -8,159 +8,25 @@
 <meta property="og:title" content="Rozmova — record and transcribe calls on your Mac">
 <meta property="og:description" content="Zoom, Meet, Telegram, Slack — any app. Transcribed on your Mac, no subscription. Open source.">
 <meta property="og:image" content="https://slavashootit.github.io/rozmova/img/en/overview.webp">
-<meta name="theme-color" content="#0a1214">
-<link rel="icon" href="../icon.png">
+<meta name="theme-color" content="#0e0f11">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../icon.png">
 <link rel="alternate" hreflang="uk" href="https://slavashootit.github.io/rozmova/">
 <link rel="alternate" hreflang="en" href="https://slavashootit.github.io/rozmova/en/">
-<style>
-  :root {
-    --bg: #f4f8f7; --surface: #ffffff; --text: #12201f; --muted: #52676a; --line: #dce8e6;
-    --accent: #14a37d; --accent2: #0b7a86; --key: #e9f2f0; --code: #0e1a1c; --codetext: #e4f0ee;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0a1214; --surface: #111c1f; --text: #e8f1f0; --muted: #91a8a8; --line: #1f3033;
-      --key: #172529; --code: #081012; --codetext: #e4f0ee;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #0a1214; --surface: #111c1f; --text: #e8f1f0; --muted: #91a8a8; --line: #1f3033;
-    --key: #172529; --code: #081012; --codetext: #e4f0ee;
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .wrap { width: min(1080px, 100% - 32px); margin-inline: auto; }
-
-  nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px); background: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom: 1px solid var(--line); }
-  nav .wrap { display: flex; align-items: center; gap: 22px; height: 58px; }
-  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); font-size: 18px; }
-  .logo:hover { text-decoration: none; }
-  .logo img { width: 28px; height: 28px; border-radius: 7px; }
-  nav .links { margin-left: auto; display: flex; gap: 22px; font-size: 14px; }
-  nav .links a { color: var(--muted); }
-  nav .links a:hover { color: var(--text); text-decoration: none; }
-  @media (max-width: 640px) { nav .links a:not(.gh) { display: none; } }
-
-  .hero { padding: 76px 0 40px; text-align: center; }
-  .pill { display: inline-block; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 13px; }
-  h1 { font-size: clamp(34px, 6vw, 62px); line-height: 1.06; letter-spacing: -0.03em; margin: 20px auto 16px; max-width: 15ch; }
-  h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lead { font-size: 19px; color: var(--muted); max-width: 660px; margin: 0 auto 30px; }
-  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 12px; font-weight: 600; font-size: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
-  .btn:hover { text-decoration: none; border-color: var(--accent); }
-  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: none; box-shadow: 0 8px 26px rgba(20, 163, 125, .35); }
-  .note { color: var(--muted); font-size: 14px; margin-top: 14px; }
-
-  .install { margin: 34px auto 0; max-width: 760px; text-align: left; }
-  .code { display: flex; align-items: center; gap: 12px; background: var(--code); color: var(--codetext); border-radius: 12px; padding: 10px 10px 10px 18px; font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
-  .code span { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 6px 0; scrollbar-width: none; }
-  .code button { flex: none; border: 1px solid #2e4549; background: #17292d; color: #cfe3e0; border-radius: 8px; padding: 6px 12px; font: 13px -apple-system, system-ui, sans-serif; cursor: pointer; }
-  .code button:hover { background: #20383d; }
-  .cap { color: var(--muted); font-size: 13px; margin: 0 0 8px 2px; }
-
-  /* ---------- hero illustration: a call and the "record?" prompt, drawn in CSS ---------- */
-  .stage { position: relative; aspect-ratio: 16 / 10; margin: 54px auto 0; max-width: 900px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(6, 30, 34, .4); background: radial-gradient(120% 90% at 0% 0%, #0f5a5c 0%, transparent 55%), radial-gradient(90% 80% at 100% 100%, #1b8f70 0%, transparent 60%), #0a1618; color: #fff; text-align: left; font-size: clamp(8px, 1.15vw, 12px); }
-  .menubar { position: absolute; inset: 0 0 auto 0; height: 4.4%; min-height: 16px; background: rgba(10, 8, 20, .55); backdrop-filter: blur(8px); display: flex; align-items: center; gap: 14px; padding: 0 14px; }
-  .menubar .sp { margin-left: auto; }
-  .menubar .wave { display: inline-flex; align-items: center; gap: 2px; height: 1.2em; }
-  .menubar .wave i { display: block; width: 2px; border-radius: 1px; background: #fff; }
-  .call { position: absolute; left: 6%; top: 10%; width: 74%; height: 82%; border-radius: 10px; overflow: hidden; background: #17151f; box-shadow: 0 18px 50px rgba(0,0,0,.5); display: flex; flex-direction: column; }
-  .call .tb { height: 7%; min-height: 16px; display: flex; align-items: center; gap: 6px; padding: 0 10px; color: #8e89a3; }
-  .call .tb i { width: .8em; height: .8em; border-radius: 50%; background: #ff5f57; display: block; }
-  .call .tb i:nth-child(2) { background: #febc2e; } .call .tb i:nth-child(3) { background: #28c840; }
-  .call .tb span { margin: 0 auto; transform: translateX(-2em); }
-  .tiles { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1.2%; padding: 0 1.6%; }
-  .tile { position: relative; border-radius: 8px; display: grid; place-items: center; }
-  .tile.a { background: linear-gradient(160deg, #4a3570, #2c2142); }
-  .tile.b { background: linear-gradient(160deg, #26473f, #1b2b28); }
-  .av { width: 22%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 2.6em; color: #fff; }
-  .tile.a .av { background: linear-gradient(160deg, #ffb340, #ff8a00); animation: talk 1.4s ease-in-out infinite; }
-  .tile.b .av { background: linear-gradient(160deg, #5be07f, #2fbf5b); }
-  @keyframes talk { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 179, 64, .55); } 50% { box-shadow: 0 0 0 .9em rgba(255, 179, 64, 0); } }
-  .tile .nm { position: absolute; left: 3%; bottom: 4%; background: rgba(0,0,0,.6); border-radius: 5px; padding: 2px 7px; }
-  .self { position: absolute; right: 3%; bottom: 4%; width: 22%; aspect-ratio: 16 / 10; border-radius: 7px; background: linear-gradient(160deg, #24426b, #172437); display: grid; place-items: center; border: 1px solid rgba(255,255,255,.15); }
-  .self .av { width: 34%; font-size: 1.5em; background: linear-gradient(160deg, #4ea2ff, #1f6fe0); }
-  .ctrl { display: flex; justify-content: center; align-items: center; gap: 2.2em; padding: 2.2% 0; color: #c9c5d8; }
-  .ctrl .end { background: #e5484d; color: #fff; border-radius: 6px; padding: .35em 1em; font-weight: 600; }
-  .prompt { position: absolute; right: 2.4%; top: 7%; width: 34%; background: rgba(36, 33, 48, .94); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 1.4em; box-shadow: 0 18px 50px rgba(0,0,0,.55); animation: slide .9s cubic-bezier(.2,.8,.2,1) .4s both; }
-  @keyframes slide { from { transform: translateX(115%); opacity: 0; } to { transform: none; opacity: 1; } }
-  .prompt .hd { display: flex; gap: .9em; align-items: center; }
-  .prompt .ic { width: 3.2em; height: 3.2em; border-radius: .8em; background: linear-gradient(160deg, #4ea2ff, #1f6fe0); display: grid; place-items: center; flex: none; }
-  .prompt .ic svg { width: 1.6em; height: 1.6em; fill: #fff; }
-  .prompt b { display: block; font-size: 1.25em; }
-  .prompt small { color: #a9a4bd; font-size: 1em; }
-  .prompt .x { margin-left: auto; align-self: flex-start; width: 1.6em; height: 1.6em; border-radius: 50%; background: rgba(255,255,255,.1); display: grid; place-items: center; color: #aaa; }
-  .prompt .bt { display: grid; grid-template-columns: 1fr 1fr; gap: .6em; margin-top: 1.1em; }
-  .prompt .bt span { text-align: center; border-radius: 99px; padding: .65em 0; font-weight: 600; background: rgba(255,255,255,.12); }
-  .prompt .bt .rec { background: #ff3b30; }
-  .prompt .bt .rec::before { content: "● "; animation: bl 1s infinite alternate; }
-  .prompt .chk { margin-top: .9em; color: #b5b0c8; display: flex; align-items: center; gap: .5em; }
-  .prompt .chk i { width: 1.1em; height: 1.1em; border-radius: .25em; background: #0a84ff; display: grid; place-items: center; font-style: normal; font-size: .85em; color: #fff; }
-  @keyframes bl { to { opacity: .35; } }
-  @media (prefers-reduced-motion: reduce) { .prompt, .tile.a .av, .prompt .bt .rec::before { animation: none; } }
-  @media (max-width: 640px) { .menubar span.m { display: none; } .ctrl span:not(.end) { display: none; } .prompt { width: 46%; } }
-
-  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
-  .tabs button { font: 600 14px -apple-system, system-ui, sans-serif; padding: 9px 16px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
-  .tabs button[aria-selected="true"] { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
-  .panel[hidden] { display: none; }
-  .panel img { display: block; width: 100%; height: auto; border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(6, 30, 34, .34); background: #0c1719; }
-  .caption { color: var(--muted); font-size: 15px; margin: 14px 0 0; max-width: 720px; }
-  .fine { color: var(--muted); font-size: 12px; margin-top: 18px; opacity: .8; }
-
-  section { padding: 64px 0 8px; }
-  h2 { font-size: clamp(26px, 4vw, 36px); letter-spacing: -0.02em; margin: 0 0 8px; }
-  .sub { color: var(--muted); margin: 0 0 30px; max-width: 640px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
-  .card .ic { font-size: 26px; margin-bottom: 10px; }
-  .card h3 { margin: 0 0 6px; font-size: 17px; }
-  .card p { margin: 0; color: var(--muted); font-size: 15px; }
-
-  .flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; counter-reset: f; }
-  .flow .card { position: relative; padding-top: 58px; }
-  .flow .card::before { counter-increment: f; content: counter(f); position: absolute; left: 20px; top: 18px; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-weight: 700; display: grid; place-items: center; }
-
-  .files { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
-  .term { background: var(--code); color: var(--codetext); border-radius: 14px; padding: 18px 20px; font: 13.5px/1.7 ui-monospace, "SF Mono", Menlo, monospace; overflow-x: auto; white-space: pre; }
-  .term .c { color: #82a09f; }
-  .term .t { color: #9db4ff; }
-  .term .y { color: #4ea2ff; } .term .o { color: #ffb340; } .term .g { color: #5be07f; }
-  .files h3 { margin: 0 0 10px; font-size: 17px; }
-  .files p { color: var(--muted); font-size: 15px; margin: 12px 0 0; }
-
-  .steps { counter-reset: s; display: grid; gap: 12px; padding: 0; list-style: none; max-width: 760px; }
-  .steps li { counter-increment: s; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 16px 62px; position: relative; }
-  .steps li::before { content: counter(s); position: absolute; left: 18px; top: 15px; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-weight: 700; display: grid; place-items: center; }
-  .steps b { display: block; }
-  .steps span { color: var(--muted); font-size: 15px; }
-  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: var(--key); border-radius: 6px; padding: 1px 6px; }
-
-  details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 10px; max-width: 760px; }
-  summary { cursor: pointer; font-weight: 600; }
-  details p { color: var(--muted); margin: 10px 0 0; font-size: 15px; }
-
-  .cmp { width: 100%; max-width: 760px; border-collapse: collapse; font-size: 15px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-  .cmp th, .cmp td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--line); }
-  .cmp th { color: var(--muted); font-weight: 600; font-size: 13px; }
-  .cmp tr:last-child td { border-bottom: 0; }
-  @media (max-width: 640px) { .cmp { font-size: 13.5px; } .cmp th, .cmp td { padding: 9px 8px; } .cmp td:first-child { width: 38%; } }
-
-  footer { margin-top: 72px; border-top: 1px solid var(--line); padding: 28px 0 44px; color: var(--muted); font-size: 14px; }
-  footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: space-between; }
-  nav .links a.lang { color: var(--text); font-weight: 600; }
-  @media (max-width: 640px) { nav .links a.lang { display: inline; } }
-</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@600&family=JetBrains+Mono:wght@400;500&family=Onest:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css">
 </head>
 <body>
 
+<a class="skip" href="#features">Skip to content</a>
+
 <nav>
   <div class="wrap">
-    <a class="logo" href="#top"><img src="../icon.png" alt="">Rozmova</a>
+    <a class="logo" href="#top"><img src="../favicon.svg" alt="" width="28" height="28">Rozmova</a>
     <div class="links">
       <a href="#features">Features</a>
       <a href="#demo">Screens</a>
@@ -178,36 +44,36 @@
   <div class="wrap">
     <span class="pill">Free · open source · macOS 14+</span>
     <h1>Records calls <em>with no bot, no subscription</em></h1>
-    <p class="lead">Rozmova notices a call in any app: Zoom, Google Meet in a browser, Telegram, Slack, FaceTime. It records you and the other side, optionally the screen, then transcribes the conversation right on your Mac.</p>
+    <p class="lead">Rozmova notices a call in any app: Zoom, Google Meet in a browser, Telegram, Slack, FaceTime. It records you and the other side, optionally the screen, then transcribes the conversation right on your Mac. Recordings go nowhere.</p>
     <div class="cta">
-      <a class="btn primary" href="https://github.com/slavashootit/rozmova/releases/latest/download/Rozmova.dmg">⬇ Download for Mac</a>
+      <a class="btn primary" href="https://github.com/slavashootit/rozmova/releases/latest/download/Rozmova.dmg">Download for Mac</a>
       <a class="btn" href="https://github.com/slavashootit/rozmova">Code on GitHub</a>
     </div>
     <p class="note">For Macs with Apple Silicon (M1 and newer), macOS 14 Sonoma or later.</p>
 
     <div class="install">
-      <p class="cap">Or one line in Terminal:</p>
-      <div class="code"><span id="cmd">curl -fsSL https://slavashootit.github.io/rozmova/install.sh | bash</span><button id="copy" type="button">Copy</button></div>
+      <p class="cap" id="cmd-cap">Or one line in Terminal:</p>
+      <div class="code"><span id="cmd" tabindex="0" aria-labelledby="cmd-cap">curl -fsSL https://slavashootit.github.io/rozmova/install.sh | bash</span><button id="copy" type="button">Copy</button></div>
     </div>
 
     <div class="stage" role="img" aria-label="Illustration: a video call is on, and Rozmova asks at the top right whether to record it">
       <div class="menubar">
         <span style="font-size:1.3em"></span><b>Video Call</b><span class="m">Meeting</span><span class="m">View</span><span class="m">Window</span>
-        <span class="sp" aria-hidden="true" style="display:inline-flex"><svg viewBox="0 0 24 24" width="17" height="17"><mask id="mb"><rect width="24" height="24" fill="#fff"/><path d="M13 9h5a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4h-.5l-3 3v-3H13a4 4 0 0 1-4-4v-1a4 4 0 0 1 4-4z" fill="#000" stroke="#000" stroke-width="2.6" stroke-linejoin="round"/></mask><path mask="url(#mb)" d="M7 3h4a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4h-1l-3 3v-3a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><path d="M13 9h5a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4h-.5l-3 3v-3H13a4 4 0 0 1-4-4v-1a4 4 0 0 1 4-4z" fill="#fff"/></svg></span>
-        <span>Sun Oct 11 15:02</span>
+        <span class="sp" aria-hidden="true" style="display:inline-flex"><svg viewBox="0 0 24 24" width="17" height="17"><path d="M7 3h4a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4h-1l-3 3v-3a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z" fill="#a78bfa" opacity=".55"/><path d="M13 9h5a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4h-.5l-3 3v-3H13a4 4 0 0 1-4-4v-1a4 4 0 0 1 4-4z" fill="#a78bfa" stroke="#1b1a22" stroke-width="1.4"/></svg></span>
+        <span>Fri Dec 11 10:02</span>
       </div>
       <div class="call">
         <div class="tb"><i></i><i></i><i></i><span>Meeting</span></div>
         <div class="tiles">
           <div class="tile a"><div class="av">O</div><span class="nm">Olena</span></div>
-          <div class="tile b"><div class="av">A</div><span class="nm">Andrew</span><div class="self"><div class="av">M</div></div></div>
+          <div class="tile b"><div class="av">M</div><span class="nm">Marko</span><div class="self"><div class="av">Me</div></div></div>
         </div>
-        <div class="ctrl"><span>🎙 Audio</span><span>📷 Video</span><span>👥 People</span><span>💬 Chat</span><span class="end">Leave</span></div>
+        <div class="ctrl"><span>Audio</span><span>Video</span><span>People</span><span>Chat</span><span class="end">Leave</span></div>
       </div>
       <div class="prompt">
         <div class="hd">
           <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM17 10l4-2.5v9L17 14z"/></svg></div>
-          <div><b>Zoom call</b><small>Weekly team sync</small></div>
+          <div><b>Call in Zoom</b><small>Quarter plan</small></div>
           <span class="x">✕</span>
         </div>
         <div class="bt"><span class="rec">Record</span><span>Not now</span></div>
@@ -217,31 +83,34 @@
   </div>
 </header>
 
+<main>
 <section id="features">
   <div class="wrap">
     <h2>Everything for recording conversations</h2>
-    <p class="sub">What note-taking services charge monthly for, in one light menu-bar app.</p>
+    <p class="sub">What note-taking services charge monthly for, in one light menu bar app.</p>
     <div class="grid">
-      <div class="card"><div class="ic">🔔</div><h3>Notices calls on its own</h3><p>When an app takes the microphone for a call, a small “Record?” panel slides in at the top right without stealing focus. ⌃⌥R starts or stops recording from anywhere.</p></div>
-      <div class="card"><div class="ic">🌐</div><h3>Any app</h3><p>Zoom, Meet and Teams in a browser, Telegram, Slack, FaceTime, WhatsApp, Discord. No bot joins the call.</p></div>
-      <div class="card"><div class="ic">🎧</div><h3>Both sides, separately</h3><p>Your microphone and system audio go to separate tracks, so the transcript knows exactly when you are speaking.</p></div>
-      <div class="card"><div class="ic">🗣️</div><h3>Recognizes people by voice</h3><p>Name a speaker and Rozmova learns that voice across calls. It labels people by itself only when it is confident; if a voice is merely similar, it suggests the name.</p></div>
-      <div class="card"><div class="ic">👥</div><h3>People page</h3><p>See which recordings taught the app each voice. Rename, merge two into one, remove a wrong sample, open all calls with that person.</p></div>
-      <div class="card"><div class="ic">🧠</div><h3>Transcribes on your Mac</h3><p>NVIDIA Parakeet on the Neural Engine: 25 European languages, English included. Free and offline. Groq is there if you prefer the cloud.</p></div>
-      <div class="card"><div class="ic">📝</div><h3>Optional AI report</h3><p>On this Mac (Apple) or Grok, OpenAI, Claude or your own server. Topics, who does what, open questions. Cloud gets transcript text only — if you use the cloud at all.</p></div>
-      <div class="card"><div class="ic">🔖</div><h3>Important moments</h3><p>⌃⌥M while recording. Highlighted in the transcript; the report pays attention to them.</p></div>
-      <div class="card"><div class="ic">📤</div><h3>Export</h3><p>Markdown for notes, SRT/VTT for video, plain TXT — from Actions.</p></div>
-      <div class="card"><div class="ic">✅</div><h3>Tasks to Reminders</h3><p>Edit extracted “who does what” items and add them to a Rozmova list in macOS Reminders. Nothing leaves the Mac.</p></div>
-      <div class="card"><div class="ic">💬</div><h3>Ask your calls</h3><p>Ask in plain language: retrieve passages first, then answer with links to call and time.</p></div>
-      <div class="card"><div class="ic">🖥️</div><h3>Screen recording</h3><p>30 fps with call audio. Main display, another monitor, or just the Zoom or Meet window.</p></div>
-      <div class="card"><div class="ic">🗂️</div><h3>My calls</h3><p>Every conversation in one window. Search across all transcripts jumps to the exact line; copy a transcript with names and timestamps in one click.</p></div>
-      <div class="card"><div class="ic">📊</div><h3>Stats without language models</h3><p>Who talked how much, your pace, questions, interruptions, pauses, filler words. Weekly, monthly, yearly and all-time overviews.</p></div>
-      <div class="card"><div class="ic">🧹</div><h3>Delete the recording, keep the stats</h3><p>Video and audio go to the Trash, while the transcript, stats and participants stay. Separate tracks are cleaned up after 2 weeks.</p></div>
-      <div class="card"><div class="ic">🔒</div><h3>Private</h3><p>No accounts, no analytics. Recordings stay in a folder on your Mac.</p></div>
-      <div class="card"><div class="ic">♾️</div><h3>No limits</h3><p>As many calls as you like, of any length.</p></div>
-            <div class="card"><div class="ic">🌍</div><h3>Two interface languages</h3><p>English and Ukrainian, switchable in Settings. Reports are written in the same language.</p></div>
-      <div class="card"><div class="ic">⬆️</div><h3>One-click updates</h3><p>Rozmova checks for new versions and installs them from the menu.</p></div>
-      <div class="card"><div class="ic">📅</div><h3>Call calendar</h3><p>A month of calls next to events from macOS Calendar. A call takes the event name, and you get a reminder a minute before an online meeting.</p></div>
+      <div class="card"><h3>Notices calls on its own</h3><p>When an app takes the microphone for a call, a small “Record?” panel slides in at the top right without stealing focus. <kbd>⌃⌥R</kbd> starts or stops recording from any app.</p></div>
+      <div class="card"><h3>Any app</h3><p>Zoom, Meet and Teams in a browser, Telegram, Slack, FaceTime, WhatsApp, Discord. No bot joins the call, nobody notices a thing.</p></div>
+      <div class="card"><h3>Both sides, separately</h3><p>Your microphone and system audio go to separate tracks, so the transcript knows exactly when you are speaking.</p></div>
+      <div class="card"><h3>Screen recording</h3><p>30 fps with call audio. Main display, another monitor, or just the Zoom or Meet window, so a shared screen is always in view.</p></div>
+      <div class="card"><h3>Call page</h3><p>A player with 15-second skips and speed, and a talk track under it: each person in their own colour, bookmarked moments marked with a star. Click a line to play the recording from there.</p></div>
+      <div class="card"><h3>Important moments</h3><p>Press <kbd>⌃⌥M</kbd> while recording: a small “Marked” card appears with a soft sound, and a quick repeat doesn’t count twice. Moments sit in a column next to the transcript, and the report pays attention to them.</p></div>
+      <div class="card"><h3>Recognizes people by voice</h3><p>Name a speaker and Rozmova learns that voice across calls. It labels people by itself only when it is confident. If a voice is merely similar, it suggests the name, and a stranger stays unnamed.</p></div>
+      <div class="card"><h3>People page</h3><p>Each person gets a card: how many calls, what share of the time they talk, and a button to hear their voice. An unnamed voice that sounds like someone you know waits at the top: “Yes, it’s Marko?”</p></div>
+      <div class="card"><h3>Transcribes on your Mac</h3><p>NVIDIA Parakeet on the Neural Engine: 25 European languages, English and Ukrainian included. Free and offline. Groq is there if you prefer the cloud.</p></div>
+      <div class="card"><h3>Call report</h3><p>A summary, who does what, and open questions on the Report tab. You pick the model: Apple right on the Mac (macOS 26+, no Ukrainian yet), Claude, Grok, OpenAI, or your own OpenAI-compatible server with your key. The cloud only ever gets the transcript text.</p></div>
+      <div class="card"><h3>Ask your calls</h3><p>Ask in plain words: “what did we agree on the budget?” Rozmova searches transcripts and reports on your Mac, and the model answers with numbered sources. Under the answer, cards show which call, who said it and when. The cloud gets only the passages found.</p></div>
+      <div class="card"><h3>Overview</h3><p>Week, month, 3 months, year or all time. Minutes on calls by day, your talk share and pace next to a comfortable range, your questions and interruptions, people, apps and weekdays.</p></div>
+      <div class="card"><h3>Stats without language models</h3><p>Who talked how much, your pace, questions, interruptions, pauses, filler words. Counted from word timestamps, with no language models.</p></div>
+      <div class="card"><h3>Call calendar</h3><p>Recorded calls are filled in, macOS Calendar events have a dashed outline, today stands out. The chosen day’s schedule sits at the side. A call takes the event name, and you get a reminder before an online meeting.</p></div>
+      <div class="card"><h3>My Calls</h3><p>Every conversation in one window. <kbd>⌘F</kbd> searches all transcripts and jumps to the exact line; copy a transcript with names and timestamps in one click.</p></div>
+      <div class="card"><h3>Tasks to Reminders</h3><p>Edit the “who does what” items from the report and add them to a Rozmova list in macOS Reminders.</p></div>
+      <div class="card"><h3>Export</h3><p>Markdown for notes, SRT or VTT for video, plain TXT.</p></div>
+      <div class="card"><h3>Delete the recording, keep the stats</h3><p>Video and audio take space; the transcript with its numbers takes almost none. Delete the recording from Actions, and the transcript, stats and participants stay and still count in the overview. Separate tracks are cleaned up after 2 weeks.</p></div>
+      <div class="card"><h3>Private</h3><p>No accounts, no analytics. Recordings stay in a folder on your Mac. API keys live in the macOS keychain, and the Settings window never shows them.</p></div>
+      <div class="card"><h3>One-click updates</h3><p>Rozmova checks for new versions and installs them from the menu. It takes only releases signed with the author’s certificate and refuses a foreign or changed file. If a check fails, the menu says why.</p></div>
+      <div class="card"><h3>Two interface languages</h3><p>English and Ukrainian, switchable in Settings. Reports are written in the same language.</p></div>
+      <div class="card"><h3>No limits</h3><p>As many calls as you like, of any length. No minute counter, no paid plan.</p></div>
     </div>
   </div>
 </section>
@@ -253,8 +122,8 @@
     <div class="flow">
       <div class="card"><h3>Notices</h3><p>Every 2 seconds it checks which app holds the microphone. Dictation apps (Superwhisper, Wispr Flow) are not treated as calls.</p></div>
       <div class="card"><h3>Records</h3><p>Microphone and system audio on one timeline, plus the screen if enabled. Recording stops when the call ends.</p></div>
-      <div class="card"><h3>Transcribes</h3><p>A few minutes later you get a “transcript ready” notification: text with timestamps and speakers.</p></div>
-      <div class="card"><h3>Counts</h3><p>Stats come from word timestamps, with no language models. Everything shows up in My calls.</p></div>
+      <div class="card"><h3>Transcribes</h3><p>A few minutes later you get a “Transcript ready” notification: text with timestamps and speakers.</p></div>
+      <div class="card"><h3>Counts</h3><p>Stats and the overview update right away; the report is written if you picked a model.</p></div>
     </div>
   </div>
 </section>
@@ -262,33 +131,38 @@
 <section id="demo">
   <div class="wrap">
     <h2>What it looks like</h2>
-    <p class="sub">The My calls window. Click the tabs.</p>
-    <div class="tabs" role="tablist">
-      <button role="tab" aria-selected="true" data-p="p1">Overview</button>
-      <button role="tab" aria-selected="false" data-p="p2">Call</button>
-      <button role="tab" aria-selected="false" data-p="p5">People</button>
-      <button role="tab" aria-selected="false" data-p="p3">Stats</button>
-      <button role="tab" aria-selected="false" data-p="p4">Calendar</button>
+    <p class="sub">The My Calls window. Click the tabs.</p>
+    <div class="tabs" role="tablist" aria-label="App screens">
+      <button role="tab" id="t1" aria-controls="p1" aria-selected="true" tabindex="0">Overview</button>
+      <button role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1">Call</button>
+      <button role="tab" id="t3" aria-controls="p3" aria-selected="false" tabindex="-1">Report</button>
+      <button role="tab" id="t4" aria-controls="p4" aria-selected="false" tabindex="-1">Ask your calls</button>
+      <button role="tab" id="t5" aria-controls="p5" aria-selected="false" tabindex="-1">People</button>
+      <button role="tab" id="t6" aria-controls="p6" aria-selected="false" tabindex="-1">Calendar</button>
     </div>
-    <div class="panel" id="p1" role="tabpanel">
-      <img src="../img/en/overview.webp" width="1800" height="1125" alt="Overview: hours in calls, activity, talk share, pace, people and apps" loading="lazy">
-      <p class="caption">One big number — hours in conversations — with activity next to it, then the people you talk to most, apps and weekdays.</p>
+    <div class="panel" id="p1" role="tabpanel" aria-labelledby="t1">
+      <img src="../img/en/overview.webp" width="1800" height="1191" alt="Overview: period switch, time in conversations with minutes by day, four metrics with a comfortable range, people, apps and weekdays">
+      <p class="caption">The period switch at the top, one big number for time in conversations, minutes by day next to it. Below, four metrics with their comfortable range, people, apps and weekdays. Deleted recordings don’t change the numbers.</p>
     </div>
-    <div class="panel" id="p2" role="tabpanel" hidden>
-      <img src="../img/en/call.webp" width="1800" height="1125" alt="A call page: participants, who spoke when, and a transcript with times and names" loading="lazy">
-      <p class="caption">Participants at the top, a who-spoke-when bar below, then the transcript. Click a timestamp to play from that point.</p>
+    <div class="panel" id="p2" role="tabpanel" aria-labelledby="t2" hidden>
+      <img src="../img/en/call.webp" width="1800" height="1191" alt="Call page: player with the talk track, transcript with names and times, important moments column" loading="lazy">
+      <p class="caption">The player and talk track: who spoke when, with stars on bookmarked moments. The moments column is on the right; click a line’s time to play the recording from there, while the recording exists.</p>
     </div>
-    <div class="panel" id="p5" role="tabpanel" hidden>
-      <img src="../img/en/people.webp" width="1800" height="1125" alt="People page: each person with their voice samples and calls" loading="lazy">
-      <p class="caption">Everyone you have named, with voice samples from different calls. Remove a wrong sample, merge two people, open their calls.</p>
+    <div class="panel" id="p3" role="tabpanel" aria-labelledby="t3" hidden>
+      <img src="../img/en/report.webp" width="1800" height="1191" alt="Report tab: call summary, who does what, open questions" loading="lazy">
+      <p class="caption">Summary, who does what, and open questions. Tasks go to macOS Reminders in one click.</p>
     </div>
-    <div class="panel" id="p3" role="tabpanel" hidden>
-      <img src="../img/en/stats.webp" width="1800" height="1125" alt="Stats for one call: talk share, pace, questions, interruptions, pauses, filler words" loading="lazy">
-      <p class="caption">Who talked how much, your pace minute by minute, questions, interruptions, the longest monologue and filler words.</p>
+    <div class="panel" id="p4" role="tabpanel" aria-labelledby="t4" hidden>
+      <img src="../img/en/ask.webp" width="1800" height="1191" alt="Ask your calls: an answer with numbered sources and cards with passages from calls" loading="lazy">
+      <p class="caption">An answer with numbered sources, and cards under it: which call, who said it and when. Ask the next question from the same page.</p>
     </div>
-    <div class="panel" id="p4" role="tabpanel" hidden>
-      <img src="../img/en/calendar.webp" width="1800" height="1125" alt="Calendar: a month of calls with macOS Calendar events" loading="lazy">
-      <p class="caption">Calls by day next to your meetings, so you see what was recorded and what was not.</p>
+    <div class="panel" id="p5" role="tabpanel" aria-labelledby="t5" hidden>
+      <img src="../img/en/people.webp" width="1800" height="1191" alt="People page: cards with share of speech and a voice sample, an unnamed voice waiting at the top" loading="lazy">
+      <p class="caption">Each person with their share of speech and a voice sample. An unnamed voice that sounds familiar waits at the top: listen, then confirm in one click.</p>
+    </div>
+    <div class="panel" id="p6" role="tabpanel" aria-labelledby="t6" hidden>
+      <img src="../img/en/calendar.webp" width="1800" height="1191" alt="Calendar: a month with recorded calls, macOS Calendar events dashed, the chosen day’s schedule at the side" loading="lazy">
+      <p class="caption">Recorded calls are filled in, macOS Calendar events are dashed, so you see what was recorded and what was not. The chosen day’s schedule is at the side.</p>
     </div>
     <p class="fine">Screenshots use made-up calls and people.</p>
   </div>
@@ -297,25 +171,25 @@
 <section id="files">
   <div class="wrap">
     <h2>What you keep after a call</h2>
-    <p class="sub">Plain files that open in anything.</p>
+    <p class="sub">Plain files that open in anything. Drop the audio or text wherever you like.</p>
     <div class="files">
       <div>
         <h3>Video and audio</h3>
-<div class="term"><span class="c">~/Documents/Calls/</span>
-└─ <span class="t">Call_2026-10-10_15-02/</span>
-   ├─ Call_2026-10-10_15-02.mp4  <span class="c"># screen with sound</span>
-   └─ Call_2026-10-10_15-02.m4a  <span class="c"># both sides</span></div>
+<div class="term" tabindex="0"><span class="c">~/Documents/Calls/</span>
+└─ <span class="t">Call_2026-12-08_10-00/</span>
+   ├─ Call_2026-12-08_10-00.mp4  <span class="c"># screen with sound</span>
+   └─ Call_2026-12-08_10-00.m4a  <span class="c"># both sides</span></div>
         <p>You can change the folder in Settings, an external drive works too.</p>
       </div>
       <div>
         <h3>Transcript</h3>
-<div class="term">[00:18:24] <span class="o">Olena</span>: So how long will it run?
+<div class="term" tabindex="0">[00:00:40] <span class="o">Olena</span>: Three hires cover the plan,
+           the fourth one waits until April.
 
-[00:18:41] <span class="y">Me</span>: We shoot one thirty-second cut
-           and trim 15 and 6 out of it.
+[00:01:40] <span class="g">Marko</span>: Then I won't post the opening.
 
-[00:19:07] <span class="g">Andrew</span>: So we book one day?</div>
-        <p>Kept inside the app, a few KB per call.</p>
+[00:03:20] <span class="y">Me</span>: Agreed: hiring is on hold.</div>
+        <p>Kept inside the app forever, a few KB per call.</p>
       </div>
     </div>
   </div>
@@ -323,19 +197,21 @@
 
 <section id="compare">
   <div class="wrap">
-    <h2>An honest comparison</h2>
-    <p class="sub">Rozmova against a typical note-taking service.</p>
+    <h2>How Rozmova differs</h2>
+    <p class="sub">Next to a typical note-taking service, point by point.</p>
+    <div class="table">
     <table class="cmp">
-      <tr><th></th><th>Rozmova</th><th>Typical note-taker</th></tr>
+      <tr><th scope="col"><span class="sr">Compared</span></th><th scope="col">Rozmova</th><th scope="col">Typical note-taker</th></tr>
       <tr><td>Price</td><td>Free</td><td>Subscription</td></tr>
       <tr><td>A bot joins the call</td><td>No</td><td>Often</td></tr>
-      <tr><td>Works with any call app</td><td>✓</td><td>Usually a few popular ones</td></tr>
+      <tr><td>Works with any call app</td><td>Yes</td><td>Usually a few popular ones</td></tr>
       <tr><td>Minute limit</td><td>None</td><td>On the free plan</td></tr>
       <tr><td>Where recordings live</td><td>On your Mac</td><td>In the vendor’s cloud</td></tr>
-      <tr><td>Offline transcription</td><td>✓</td><td>—</td></tr>
-      <tr><td>AI summaries and action items</td><td>With your own AI model API key</td><td>✓</td></tr>
-      <tr><td>Open source</td><td>✓</td><td>—</td></tr>
+      <tr><td>Offline transcription</td><td>Yes</td><td>No</td></tr>
+      <tr><td>AI summary and action items</td><td>On the Mac (Apple, macOS 26+) or with your own key</td><td>Yes</td></tr>
+      <tr><td>Open source</td><td>Yes</td><td>No</td></tr>
     </table>
+    </div>
   </div>
 </section>
 
@@ -344,9 +220,8 @@
     <h2>What’s next</h2>
     <p class="sub">Directions we want to work on. Plans, with no promised dates.</p>
     <div class="grid">
-      <div class="card"><h3>On-device summaries</h3><p>✓ Available: Apple Foundation Models (macOS 26+). Ukrainian support in the model is still limited — the app says so honestly.</p></div>
-      <div class="card"><h3>More interface languages</h3><p>✓ Prep is ready (string export). New language translations come next.</p></div>
-      <div class="card"><h3>Apple notarization</h3><p>Planned: so the app opens without the macOS warning.</p></div>
+      <div class="card"><h3>More interface languages</h3><p>Interface strings can already be exported for translators. Next come translations beyond English and Ukrainian.</p></div>
+      <div class="card"><h3>Apple notarization</h3><p>So the app opens without the macOS warning.</p></div>
     </div>
   </div>
 </section>
@@ -358,8 +233,8 @@
     <ol class="steps">
       <li><b>Download and drag into Applications</b><span>Open <code>Rozmova.dmg</code> and drag Rozmova onto Applications, or use the one-line command at the top.</span></li>
       <li><b>First launch</b><span>The app is not notarized by Apple, so macOS blocks it at first. System Settings → Privacy &amp; Security → Open Anyway. Or: <code>xattr -dr com.apple.quarantine /Applications/Rozmova.app</code></span></li>
-      <li><b>Permissions</b><span>Microphone for your voice. For the other side without screen — System Audio Recording Only under Screen &amp; System Audio Recording (macOS asks on the first audio-only recording; then restart). Full screen permission only if you also record the screen. Notifications, and optionally Calendar.</span></li>
-      <li><b>Use it</b><span>An icon appears in the menu bar. Start any call and Rozmova asks whether to record. The first transcription downloads the model once, about 0.6 GB.</span></li>
+      <li><b>Permissions</b><span>Microphone for your voice. For the other side without the screen, System Audio Recording Only under Screen &amp; System Audio Recording (macOS asks on the first audio-only recording; then restart the app). Full screen permission only if you also record the screen. Notifications, to see “Transcript ready”. Optionally Calendar, so calls get meeting names.</span></li>
+      <li><b>Use it</b><span>A violet two-bubble sign appears in the menu bar, with a red dot while recording. Start any call and Rozmova asks whether to record. The first transcription downloads the model once, about 0.6 GB.</span></li>
     </ol>
   </div>
 </section>
@@ -368,18 +243,20 @@
   <div class="wrap">
     <h2>FAQ</h2>
     <details><summary>Why does macOS say the app can’t be opened?</summary><p>Rozmova is free and has no paid Apple developer certificate, so it is not notarized. Open it once via System Settings → Privacy &amp; Security → Open Anyway, or run <code>xattr -dr com.apple.quarantine /Applications/Rozmova.app</code>.</p></details>
-    <details><summary>Does anything go online?</summary><p>With the default Parakeet engine, recognition runs on your Mac; the model is downloaded once. The app also checks GitHub for updates. If you choose Groq, audio is sent to Groq with your key. If you add an AI API key for reports, the transcript text is sent to the model provider you picked: xAI, OpenAI, Anthropic or your own server.</p></details>
-    <details><summary>Why Calendar access?</summary><p>It is optional. With it, meetings appear next to your calls and a call made during an event takes its name. Calendar is read-only.</p></details>
+    <details><summary>Does anything go online?</summary><p>With the default Parakeet engine, recognition runs on your Mac; the model is downloaded once. The app also checks GitHub for updates. If you choose Groq, audio is sent to Groq with your key. An Apple report is written on the Mac. If you pick Claude, Grok, OpenAI or your own server for reports, the transcript text goes there, and for Ask your calls only the passages found.</p></details>
+    <details><summary>Where are my API keys kept?</summary><p>In the macOS keychain. Settings only show whether a key is there; the key itself is never put on screen.</p></details>
+    <details><summary>Why Calendar access?</summary><p>It is optional. With it, meetings appear next to your calls in My Calls → Calendar, and a call made during an event takes its name instead of “Call in Zoom”. Rozmova only reads the calendar.</p></details>
     <details><summary>The other side is not recorded</summary><p>For audio-only recording, allow System Audio Recording Only: System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording → enable Rozmova there, then restart. If you also record the screen, allow the full Screen &amp; System Audio Recording permission.</p></details>
-    <details><summary>The panel pops up when I dictate</summary><p>Popular dictation apps are ignored already. For others click “Not a call” in the panel.</p></details>
-    <details><summary>Does it record while I am muted?</summary><p>Yes: Rozmova records the microphone directly, so the transcript may contain things the other side never heard.</p></details>
-    <details><summary>How accurate is speaker separation?</summary><p>Your own voice is a separate track, so it is exact with headphones. Others are split by voice, which is a guess: similar voices can merge. You can fix mistakes on the People page.</p></details>
-    <details><summary>What happens if I delete the video and audio?</summary><p>“Delete recording” moves the files to the Trash; the transcript, stats and participants stay. You can’t transcribe the call again without the recording.</p></details>
+    <details><summary>The panel pops up when I dictate</summary><p>Popular dictation apps are skipped already. For others, click “Not a call” in the panel and that app won’t bother you again.</p></details>
+    <details><summary>Does it record while I am muted?</summary><p>Yes: Rozmova records the microphone directly, so the transcript may contain things the other side never heard. Keep that in mind.</p></details>
+    <details><summary>How accurate is speaker separation?</summary><p>Your own voice is a separate track, so it is exact with headphones. Others are split by voice, which is a guess: similar voices can merge. Rozmova puts a name on its own only when it is sure; when a voice is merely similar it offers the name as a button, and a stranger stays unnamed. You can see and fix mistakes on the People page.</p></details>
+    <details><summary>What happens if I delete the video and audio?</summary><p>Nothing bad: Actions → Delete Recording moves the files to the Trash, while the transcript, stats and participants stay. The call is still in the list and the overview. Only Delete Whole Call removes everything. Without the recording, though, you can’t transcribe the call again.</p></details>
     <details><summary>Is it legal to record calls?</summary><p>It depends on the country, but the rule is simple: tell people the call is being recorded.</p></details>
-    <details><summary>How do I update?</summary><p>Rozmova checks GitHub at launch and every 6 hours. When a new version is out, a button in the menu updates the app. Or run the install command again.</p></details>
+    <details><summary>How do I update?</summary><p>Rozmova checks GitHub at launch and every 6 hours. When a new version is out, a button in the menu updates the app. Only a release signed with the author’s certificate is installed. Or run the install command again.</p></details>
     <details><summary>How do I build it myself?</summary><p>Command Line Tools with Swift 6 (<code>xcode-select --install</code>), then <code>git clone https://github.com/slavashootit/rozmova.git &amp;&amp; cd rozmova &amp;&amp; ./build.sh</code>.</p></details>
   </div>
 </section>
+</main>
 
 <footer>
   <div class="wrap">
@@ -389,10 +266,23 @@
 </footer>
 
 <script>
-  document.querySelectorAll('.tabs button').forEach(function (b) {
-    b.addEventListener('click', function () {
-      document.querySelectorAll('.tabs button').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
-      document.querySelectorAll('.panel').forEach(function (p) { p.hidden = p.id !== b.dataset.p; });
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tabs [role="tab"]'));
+  function pick(b, focus) {
+    tabs.forEach(function (x) {
+      var on = x === b;
+      x.setAttribute('aria-selected', on ? 'true' : 'false');
+      x.tabIndex = on ? 0 : -1;
+      document.getElementById(x.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (focus) b.focus();
+  }
+  tabs.forEach(function (b, i) {
+    b.addEventListener('click', function () { pick(b, false); });
+    b.addEventListener('keydown', function (e) {
+      var n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (n === undefined) return;
+      e.preventDefault();
+      pick(tabs[(n + tabs.length) % tabs.length], true);
     });
   });
   document.getElementById('copy').addEventListener('click', function () {

@@ -79,7 +79,10 @@ public enum DesignShots {
         all.append(Spec(scene: "overview", english: false, dark: true, size: CGSize(width: 1200, height: 800)))
         // A month of daily bars: the case that once pushed the page past a 1200-wide window.
         all.append(Spec(scene: "overview-weeks", english: false, dark: true, size: CGSize(width: 1200, height: 800)))
-        all.append(Spec(scene: "call", english: true, dark: true, size: wide))
+        // English twins of the pages the site shows on /en/.
+        for page in pages {
+            all.append(Spec(scene: page, english: true, dark: true, size: wide))
+        }
         all.append(Spec(scene: "guest", english: false, dark: true, size: wide))
         all.append(Spec(scene: "reminders", english: false, dark: true, size: CGSize(width: 520, height: 460)))
         let settings = CGSize(width: 720, height: 520)

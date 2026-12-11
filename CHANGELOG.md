@@ -5,6 +5,7 @@ Dates are taken from the tagged commits.
 
 ## [Unreleased]
 
+- Site: the app's dark violet look and fonts, new screenshots (call page, report, Ask your calls), report models and signed updates described
 - Updates are installed only when the release is signed with the author's certificate; ad-hoc, unsigned,
   foreign or changed files are refused and removed
 - A failed update check is no longer silent: the menu and Settings say why and offer to try again

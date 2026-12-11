@@ -8,157 +8,25 @@
 <meta property="og:title" content="Rozmova — запис і розшифровка дзвінків на Маці">
 <meta property="og:description" content="Zoom, Meet, Telegram, Slack — будь-яка програма. Розшифровка на твоєму Маці, без підписки. Відкритий код.">
 <meta property="og:image" content="https://slavashootit.github.io/rozmova/img/overview.webp">
-<meta name="theme-color" content="#0a1214">
-<link rel="icon" href="icon.png">
-<style>
-  :root {
-    --bg: #f4f8f7; --surface: #ffffff; --text: #12201f; --muted: #52676a; --line: #dce8e6;
-    --accent: #14a37d; --accent2: #0b7a86; --key: #e9f2f0; --code: #0e1a1c; --codetext: #e4f0ee;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0a1214; --surface: #111c1f; --text: #e8f1f0; --muted: #91a8a8; --line: #1f3033;
-      --key: #172529; --code: #081012; --codetext: #e4f0ee;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #0a1214; --surface: #111c1f; --text: #e8f1f0; --muted: #91a8a8; --line: #1f3033;
-    --key: #172529; --code: #081012; --codetext: #e4f0ee;
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .wrap { width: min(1080px, 100% - 32px); margin-inline: auto; }
-
-  nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px); background: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom: 1px solid var(--line); }
-  nav .wrap { display: flex; align-items: center; gap: 22px; height: 58px; }
-  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); font-size: 18px; }
-  .logo:hover { text-decoration: none; }
-  .logo img { width: 28px; height: 28px; border-radius: 7px; }
-  nav .links { margin-left: auto; display: flex; gap: 22px; font-size: 14px; }
-  nav .links a { color: var(--muted); }
-  nav .links a:hover { color: var(--text); text-decoration: none; }
-  @media (max-width: 640px) { nav .links a:not(.gh) { display: none; } }
-
-  .hero { padding: 76px 0 40px; text-align: center; }
-  .pill { display: inline-block; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 13px; }
-  h1 { font-size: clamp(34px, 6vw, 62px); line-height: 1.06; letter-spacing: -0.03em; margin: 20px auto 16px; max-width: 15ch; }
-  h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lead { font-size: 19px; color: var(--muted); max-width: 660px; margin: 0 auto 30px; }
-  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 12px; font-weight: 600; font-size: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
-  .btn:hover { text-decoration: none; border-color: var(--accent); }
-  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: none; box-shadow: 0 8px 26px rgba(20, 163, 125, .35); }
-  .note { color: var(--muted); font-size: 14px; margin-top: 14px; }
-
-  .install { margin: 34px auto 0; max-width: 760px; text-align: left; }
-  .code { display: flex; align-items: center; gap: 12px; background: var(--code); color: var(--codetext); border-radius: 12px; padding: 10px 10px 10px 18px; font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
-  .code span { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 6px 0; scrollbar-width: none; }
-  .code button { flex: none; border: 1px solid #2e4549; background: #17292d; color: #cfe3e0; border-radius: 8px; padding: 6px 12px; font: 13px -apple-system, system-ui, sans-serif; cursor: pointer; }
-  .code button:hover { background: #20383d; }
-  .cap { color: var(--muted); font-size: 13px; margin: 0 0 8px 2px; }
-
-  /* ---------- hero illustration: a call and the "record?" prompt, drawn in CSS ---------- */
-  .stage { position: relative; aspect-ratio: 16 / 10; margin: 54px auto 0; max-width: 900px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(6, 30, 34, .4); background: radial-gradient(120% 90% at 0% 0%, #0f5a5c 0%, transparent 55%), radial-gradient(90% 80% at 100% 100%, #1b8f70 0%, transparent 60%), #0a1618; color: #fff; text-align: left; font-size: clamp(8px, 1.15vw, 12px); }
-  .menubar { position: absolute; inset: 0 0 auto 0; height: 4.4%; min-height: 16px; background: rgba(10, 8, 20, .55); backdrop-filter: blur(8px); display: flex; align-items: center; gap: 14px; padding: 0 14px; }
-  .menubar .sp { margin-left: auto; }
-  .menubar .wave { display: inline-flex; align-items: center; gap: 2px; height: 1.2em; }
-  .menubar .wave i { display: block; width: 2px; border-radius: 1px; background: #fff; }
-  .call { position: absolute; left: 6%; top: 10%; width: 74%; height: 82%; border-radius: 10px; overflow: hidden; background: #17151f; box-shadow: 0 18px 50px rgba(0,0,0,.5); display: flex; flex-direction: column; }
-  .call .tb { height: 7%; min-height: 16px; display: flex; align-items: center; gap: 6px; padding: 0 10px; color: #8e89a3; }
-  .call .tb i { width: .8em; height: .8em; border-radius: 50%; background: #ff5f57; display: block; }
-  .call .tb i:nth-child(2) { background: #febc2e; } .call .tb i:nth-child(3) { background: #28c840; }
-  .call .tb span { margin: 0 auto; transform: translateX(-2em); }
-  .tiles { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1.2%; padding: 0 1.6%; }
-  .tile { position: relative; border-radius: 8px; display: grid; place-items: center; }
-  .tile.a { background: linear-gradient(160deg, #4a3570, #2c2142); }
-  .tile.b { background: linear-gradient(160deg, #26473f, #1b2b28); }
-  .av { width: 22%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 2.6em; color: #fff; }
-  .tile.a .av { background: linear-gradient(160deg, #ffb340, #ff8a00); animation: talk 1.4s ease-in-out infinite; }
-  .tile.b .av { background: linear-gradient(160deg, #5be07f, #2fbf5b); }
-  @keyframes talk { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 179, 64, .55); } 50% { box-shadow: 0 0 0 .9em rgba(255, 179, 64, 0); } }
-  .tile .nm { position: absolute; left: 3%; bottom: 4%; background: rgba(0,0,0,.6); border-radius: 5px; padding: 2px 7px; }
-  .self { position: absolute; right: 3%; bottom: 4%; width: 22%; aspect-ratio: 16 / 10; border-radius: 7px; background: linear-gradient(160deg, #24426b, #172437); display: grid; place-items: center; border: 1px solid rgba(255,255,255,.15); }
-  .self .av { width: 34%; font-size: 1.5em; background: linear-gradient(160deg, #4ea2ff, #1f6fe0); }
-  .ctrl { display: flex; justify-content: center; align-items: center; gap: 2.2em; padding: 2.2% 0; color: #c9c5d8; }
-  .ctrl .end { background: #e5484d; color: #fff; border-radius: 6px; padding: .35em 1em; font-weight: 600; }
-  .prompt { position: absolute; right: 2.4%; top: 7%; width: 34%; background: rgba(36, 33, 48, .94); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 1.4em; box-shadow: 0 18px 50px rgba(0,0,0,.55); animation: slide .9s cubic-bezier(.2,.8,.2,1) .4s both; }
-  @keyframes slide { from { transform: translateX(115%); opacity: 0; } to { transform: none; opacity: 1; } }
-  .prompt .hd { display: flex; gap: .9em; align-items: center; }
-  .prompt .ic { width: 3.2em; height: 3.2em; border-radius: .8em; background: linear-gradient(160deg, #4ea2ff, #1f6fe0); display: grid; place-items: center; flex: none; }
-  .prompt .ic svg { width: 1.6em; height: 1.6em; fill: #fff; }
-  .prompt b { display: block; font-size: 1.25em; }
-  .prompt small { color: #a9a4bd; font-size: 1em; }
-  .prompt .x { margin-left: auto; align-self: flex-start; width: 1.6em; height: 1.6em; border-radius: 50%; background: rgba(255,255,255,.1); display: grid; place-items: center; color: #aaa; }
-  .prompt .bt { display: grid; grid-template-columns: 1fr 1fr; gap: .6em; margin-top: 1.1em; }
-  .prompt .bt span { text-align: center; border-radius: 99px; padding: .65em 0; font-weight: 600; background: rgba(255,255,255,.12); }
-  .prompt .bt .rec { background: #ff3b30; }
-  .prompt .bt .rec::before { content: "● "; animation: bl 1s infinite alternate; }
-  .prompt .chk { margin-top: .9em; color: #b5b0c8; display: flex; align-items: center; gap: .5em; }
-  .prompt .chk i { width: 1.1em; height: 1.1em; border-radius: .25em; background: #0a84ff; display: grid; place-items: center; font-style: normal; font-size: .85em; color: #fff; }
-  @keyframes bl { to { opacity: .35; } }
-  @media (prefers-reduced-motion: reduce) { .prompt, .tile.a .av, .prompt .bt .rec::before { animation: none; } }
-  @media (max-width: 640px) { .menubar span.m { display: none; } .ctrl span:not(.end) { display: none; } .prompt { width: 46%; } }
-
-  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
-  .tabs button { font: 600 14px -apple-system, system-ui, sans-serif; padding: 9px 16px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
-  .tabs button[aria-selected="true"] { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
-  .panel[hidden] { display: none; }
-  .panel img { display: block; width: 100%; height: auto; border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(6, 30, 34, .34); background: #0c1719; }
-  .caption { color: var(--muted); font-size: 15px; margin: 14px 0 0; max-width: 720px; }
-  .fine { color: var(--muted); font-size: 12px; margin-top: 18px; opacity: .8; }
-
-  section { padding: 64px 0 8px; }
-  h2 { font-size: clamp(26px, 4vw, 36px); letter-spacing: -0.02em; margin: 0 0 8px; }
-  .sub { color: var(--muted); margin: 0 0 30px; max-width: 640px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
-  .card .ic { font-size: 26px; margin-bottom: 10px; }
-  .card h3 { margin: 0 0 6px; font-size: 17px; }
-  .card p { margin: 0; color: var(--muted); font-size: 15px; }
-
-  .flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; counter-reset: f; }
-  .flow .card { position: relative; padding-top: 58px; }
-  .flow .card::before { counter-increment: f; content: counter(f); position: absolute; left: 20px; top: 18px; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-weight: 700; display: grid; place-items: center; }
-
-  .files { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
-  .term { background: var(--code); color: var(--codetext); border-radius: 14px; padding: 18px 20px; font: 13.5px/1.7 ui-monospace, "SF Mono", Menlo, monospace; overflow-x: auto; white-space: pre; }
-  .term .c { color: #82a09f; }
-  .term .t { color: #9db4ff; }
-  .term .y { color: #4ea2ff; } .term .o { color: #ffb340; } .term .g { color: #5be07f; }
-  .files h3 { margin: 0 0 10px; font-size: 17px; }
-  .files p { color: var(--muted); font-size: 15px; margin: 12px 0 0; }
-
-  .steps { counter-reset: s; display: grid; gap: 12px; padding: 0; list-style: none; max-width: 760px; }
-  .steps li { counter-increment: s; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 16px 62px; position: relative; }
-  .steps li::before { content: counter(s); position: absolute; left: 18px; top: 15px; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-weight: 700; display: grid; place-items: center; }
-  .steps b { display: block; }
-  .steps span { color: var(--muted); font-size: 15px; }
-  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: var(--key); border-radius: 6px; padding: 1px 6px; }
-
-  details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 10px; max-width: 760px; }
-  summary { cursor: pointer; font-weight: 600; }
-  details p { color: var(--muted); margin: 10px 0 0; font-size: 15px; }
-
-  .cmp { width: 100%; max-width: 760px; border-collapse: collapse; font-size: 15px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-  .cmp th, .cmp td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--line); }
-  .cmp th { color: var(--muted); font-weight: 600; font-size: 13px; }
-  .cmp tr:last-child td { border-bottom: 0; }
-  @media (max-width: 640px) { .cmp { font-size: 13.5px; } .cmp th, .cmp td { padding: 9px 8px; } .cmp td:first-child { width: 38%; } }
-
-  footer { margin-top: 72px; border-top: 1px solid var(--line); padding: 28px 0 44px; color: var(--muted); font-size: 14px; }
-  footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: space-between; }
-  nav .links a.lang { color: var(--text); font-weight: 600; }
-  @media (max-width: 640px) { nav .links a.lang { display: inline; } }
-</style>
+<meta name="theme-color" content="#0e0f11">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icon.png" type="image/png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="alternate" hreflang="uk" href="https://slavashootit.github.io/rozmova/">
+<link rel="alternate" hreflang="en" href="https://slavashootit.github.io/rozmova/en/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@600&family=JetBrains+Mono:wght@400;500&family=Onest:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
 
+<a class="skip" href="#features">Перейти до змісту</a>
+
 <nav>
   <div class="wrap">
-    <a class="logo" href="#top"><img src="icon.png" alt="">Rozmova</a>
+    <a class="logo" href="#top"><img src="favicon.svg" alt="" width="28" height="28">Rozmova</a>
     <div class="links">
       <a href="#features">Функції</a>
       <a href="#demo">Як виглядає</a>
@@ -178,34 +46,34 @@
     <h1>Записує дзвінки <em>без бота й підписки</em></h1>
     <p class="lead">Rozmova сама помічає дзвінок у будь-якій програмі: Zoom, Google Meet у браузері, Telegram, Slack, FaceTime. Пише твій голос і співрозмовників, за бажанням екран, а потім розшифровує розмову прямо на твоєму Маці. Записи нікуди не відправляються.</p>
     <div class="cta">
-      <a class="btn primary" href="https://github.com/slavashootit/rozmova/releases/latest/download/Rozmova.dmg">⬇ Скачати для Mac</a>
+      <a class="btn primary" href="https://github.com/slavashootit/rozmova/releases/latest/download/Rozmova.dmg">Скачати для Mac</a>
       <a class="btn" href="https://github.com/slavashootit/rozmova">Код на GitHub</a>
     </div>
     <p class="note">Для Mac на Apple Silicon (M1 і новіші), macOS 14 Sonoma або новіша.</p>
 
     <div class="install">
-      <p class="cap">Або одним рядком у Терміналі:</p>
-      <div class="code"><span id="cmd">curl -fsSL https://slavashootit.github.io/rozmova/install.sh | bash</span><button id="copy" type="button">Копіювати</button></div>
+      <p class="cap" id="cmd-cap">Або одним рядком у Терміналі:</p>
+      <div class="code"><span id="cmd" tabindex="0" aria-labelledby="cmd-cap">curl -fsSL https://slavashootit.github.io/rozmova/install.sh | bash</span><button id="copy" type="button">Копіювати</button></div>
     </div>
 
     <div class="stage" role="img" aria-label="Ілюстрація: іде відеодзвінок, а Rozmova у правому верхньому куті питає, чи записати його">
       <div class="menubar">
         <span style="font-size:1.3em"></span><b>Відеодзвінок</b><span class="m">Зустріч</span><span class="m">Вигляд</span><span class="m">Вікно</span>
-        <span class="sp" aria-hidden="true" style="display:inline-flex"><svg viewBox="0 0 24 24" width="17" height="17"><mask id="mb"><rect width="24" height="24" fill="#fff"/><path d="M13 9h5a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4h-.5l-3 3v-3H13a4 4 0 0 1-4-4v-1a4 4 0 0 1 4-4z" fill="#000" stroke="#000" stroke-width="2.6" stroke-linejoin="round"/></mask><path mask="url(#mb)" d="M7 3h4a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4h-1l-3 3v-3a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><path d="M13 9h5a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4h-.5l-3 3v-3H13a4 4 0 0 1-4-4v-1a4 4 0 0 1 4-4z" fill="#fff"/></svg></span>
-        <span>Нд 11 жовт. 15:02</span>
+        <span class="sp" aria-hidden="true" style="display:inline-flex"><svg viewBox="0 0 24 24" width="17" height="17"><path d="M7 3h4a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4h-1l-3 3v-3a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z" fill="#a78bfa" opacity=".55"/><path d="M13 9h5a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4h-.5l-3 3v-3H13a4 4 0 0 1-4-4v-1a4 4 0 0 1 4-4z" fill="#a78bfa" stroke="#1b1a22" stroke-width="1.4"/></svg></span>
+        <span>Пт 11 груд. 10:02</span>
       </div>
       <div class="call">
         <div class="tb"><i></i><i></i><i></i><span>Зустріч</span></div>
         <div class="tiles">
           <div class="tile a"><div class="av">О</div><span class="nm">Олена</span></div>
-          <div class="tile b"><div class="av">А</div><span class="nm">Андрій</span><div class="self"><div class="av">Я</div></div></div>
+          <div class="tile b"><div class="av">М</div><span class="nm">Марко</span><div class="self"><div class="av">Я</div></div></div>
         </div>
-        <div class="ctrl"><span>🎙 Звук</span><span>📷 Відео</span><span>👥 Учасники</span><span>💬 Чат</span><span class="end">Завершити</span></div>
+        <div class="ctrl"><span>Звук</span><span>Відео</span><span>Учасники</span><span>Чат</span><span class="end">Завершити</span></div>
       </div>
       <div class="prompt">
         <div class="hd">
           <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM17 10l4-2.5v9L17 14z"/></svg></div>
-          <div><b>Дзвінок у Zoom</b><small>Щотижневий синк команди</small></div>
+          <div><b>Дзвінок у Zoom</b><small>План кварталу</small></div>
           <span class="x">✕</span>
         </div>
         <div class="bt"><span class="rec">Записати</span><span>Не зараз</span></div>
@@ -215,31 +83,34 @@
   </div>
 </header>
 
+<main>
 <section id="features">
   <div class="wrap">
     <h2>Усе для запису розмов</h2>
-    <p class="sub">Те, за що сервіси-нотатники беруть щомісячну оплату, в одній легкій програмі в меню-барі.</p>
+    <p class="sub">Те, за що сервіси-нотатники беруть щомісячну оплату, в одній легкій програмі в рядку меню.</p>
     <div class="grid">
-      <div class="card"><div class="ic">🔔</div><h3>Сама помічає дзвінок</h3><p>Щойно програма бере мікрофон для розмови, справа зверху виїжджає віконце «Записати?». Фокус у дзвінка не забирає. А ⌃⌥R починає чи зупиняє запис із будь-якої програми.</p></div>
-      <div class="card"><div class="ic">🌐</div><h3>Будь-яка програма</h3><p>Zoom, Meet і Teams у браузері, Telegram, Slack, FaceTime, WhatsApp, Discord. Бот у дзвінок не заходить, ніхто нічого не помітить.</p></div>
-      <div class="card"><div class="ic">🎧</div><h3>Обидві сторони окремо</h3><p>Твій мікрофон і звук системи пишуться на різні доріжки. У розшифровці точно видно, де говориш ти.</p></div>
-      <div class="card"><div class="ic">🗣️</div><h3>Впізнає людей за голосом</h3><p>Назвеш співрозмовника, і Rozmova запам'ятає його голос із кількох дзвінків. У наступному підпише сама, але лише коли певна. Якщо голос тільки схожий, запропонує ім'я, а незнайомого лишить без імені.</p></div>
-      <div class="card"><div class="ic">👥</div><h3>Сторінка «Люди»</h3><p>Видно, які записи навчили програму голосу кожної людини. Можна перейменувати, з'єднати двох в одну, прибрати помилковий запис і відкрити всі розмови з нею.</p></div>
-      <div class="card"><div class="ic">🧠</div><h3>Розшифровка на Маці</h3><p>NVIDIA Parakeet на Neural Engine: 25 європейських мов, зокрема українська. Безкоштовно й без інтернету. Хочеш хмару — є Groq.</p></div>
-      <div class="card"><div class="ic">🖥️</div><h3>Запис екрана</h3><p>30 кадрів/с зі звуком розмови. Головний дисплей, інший монітор або лише вікно Zoom чи Meet — тоді демонстрацію співрозмовника видно завжди.</p></div>
-      <div class="card"><div class="ic">🗂️</div><h3>«Мої дзвінки»</h3><p>Усі розмови в одному вікні. Дзвінок названо за подією з календаря або за людьми, що були на ньому. Пошук по тексту відкриває потрібну репліку, а розшифровку можна скопіювати одним кліком, з іменами й таймкодами.</p></div>
-      <div class="card"><div class="ic">📊</div><h3>Статистика без нейронок</h3><p>Хто скільки говорив, твій темп, запитання, перебивання, паузи, слова-паразити. Огляд за тиждень, місяць, рік або за весь час. Під кожним дзвінком смужка, хто й коли говорив.</p></div>
-      <div class="card"><div class="ic">🧹</div><h3>Видалив запис, статистика лишилась</h3><p>Відео й аудіо займають місце, а розшифровка з цифрами майже нічого. Прибери запис у меню «Дії», і розшифровка, статистика й учасники лишаться назавжди та й далі рахуються в огляді. Окремі доріжки програма чистить сама через 2 тижні.</p></div>
-      <div class="card"><div class="ic">🔒</div><h3>Приватність</h3><p>Ні акаунтів, ні аналітики. Записи лежать у теці на твоєму Маці. Хмара вмикається лише з твоїм власним ключем.</p></div>
-      <div class="card"><div class="ic">📝</div><h3>Звіт про дзвінок</h3><p>На цьому Маці (Apple) або Grok, OpenAI, Claude чи свій сервер. У звіті теми, хто що робить, відкриті питання. Вкладка «Аналіз». У хмару йде лише текст, якщо взагалі йде.</p></div>
-      <div class="card"><div class="ic">🔖</div><h3>Важливі моменти</h3><p>Під час запису ⌃⌥M ставить позначку. У розшифровці вона підсвічена, у звіті модель звертає на неї увагу.</p></div>
-      <div class="card"><div class="ic">📤</div><h3>Експорт</h3><p>Markdown для нотаток, SRT/VTT для відео, звичайний TXT — з меню «Дії».</p></div>
-      <div class="card"><div class="ic">✅</div><h3>Задачі в Нагадування</h3><p>Витягнуті «хто що робить» можна відредагувати й додати в список Rozmova в Нагадуваннях macOS. Нічого не йде в інтернет.</p></div>
-      <div class="card"><div class="ic">💬</div><h3>Спитай свої дзвінки</h3><p>Питання своїми словами: спочатку пошук уривків, потім відповідь моделі з посиланнями на дзвінок і час.</p></div>
-      <div class="card"><div class="ic">🌍</div><h3>Дві мови інтерфейсу</h3><p>Українська й англійська, перемикаються в налаштуваннях. Звіт пишеться тією самою мовою.</p></div>
-      <div class="card"><div class="ic">⬆️</div><h3>Оновлення в один клік</h3><p>Rozmova сама перевіряє нові версії й ставить їх з меню.</p></div>
-      <div class="card"><div class="ic">♾️</div><h3>Без лімітів</h3><p>Скільки завгодно дзвінків будь-якої довжини. Ні лічильника хвилин, ні платного плану.</p></div>
-      <div class="card"><div class="ic">📅</div><h3>Календар дзвінків</h3><p>Місяць дзвінків по днях, поруч зустрічі з Календаря macOS. Дзвінок отримує назву події, а за хвилину до онлайн-зустрічі приходить нагадування.</p></div>
+      <div class="card"><h3>Сама помічає дзвінок</h3><p>Щойно програма бере мікрофон для розмови, справа зверху виїжджає віконце «Записати?». Фокус у дзвінка не забирає. А <kbd>⌃⌥R</kbd> починає чи зупиняє запис із будь-якої програми.</p></div>
+      <div class="card"><h3>Будь-яка програма</h3><p>Zoom, Meet і Teams у браузері, Telegram, Slack, FaceTime, WhatsApp, Discord. Бот у дзвінок не заходить, ніхто нічого не помітить.</p></div>
+      <div class="card"><h3>Обидві сторони окремо</h3><p>Твій мікрофон і звук системи пишуться на різні доріжки. У розшифровці точно видно, де говориш ти.</p></div>
+      <div class="card"><h3>Запис екрана</h3><p>30 кадрів/с зі звуком розмови. Головний дисплей, інший монітор або лише вікно Zoom чи Meet — тоді демонстрацію співрозмовника видно завжди.</p></div>
+      <div class="card"><h3>Сторінка дзвінка</h3><p>Плеєр з кроком у 15 секунд і швидкістю, під ним доріжка розмови: у кожної людини свій колір, позначені моменти зі зірочкою. Клік на репліку вмикає запис із цього місця.</p></div>
+      <div class="card"><h3>Важливі моменти</h3><p>Під час запису <kbd>⌃⌥M</kbd> ставить позначку: з'являється картка «Позначено» й лунає тихий звук, повтор поспіль не рахується. Моменти зібрано в колонку поруч із розшифровкою, а звіт звертає на них увагу.</p></div>
+      <div class="card"><h3>Впізнає людей за голосом</h3><p>Назвеш співрозмовника, і Rozmova запам'ятає його голос із кількох дзвінків. У наступному підпише сама, але лише коли певна. Якщо голос тільки схожий, запропонує ім'я, а незнайомого лишить без імені.</p></div>
+      <div class="card"><h3>Сторінка «Люди»</h3><p>У кожної людини картка: скільки дзвінків, яку частку часу вона говорить і кнопка, щоб послухати її голос. Голос без імені, схожий на знайомий, висить зверху з питанням «Так, це Марко?».</p></div>
+      <div class="card"><h3>Розшифровка на Маці</h3><p>NVIDIA Parakeet на Neural Engine: 25 європейських мов, зокрема українська. Безкоштовно й без інтернету. Хочеш хмару — є Groq.</p></div>
+      <div class="card"><h3>Звіт про дзвінок</h3><p>Підсумок, хто що робить і відкриті питання на вкладці «Аналіз». Пише його модель на твій вибір: Apple прямо на Маці (macOS 26+, української поки не знає), Claude, Grok, OpenAI або твій OpenAI-сумісний сервер з твоїм ключем. У хмару йде лише текст розшифровки.</p></div>
+      <div class="card"><h3>Спитай дзвінки</h3><p>Питаєш своїми словами: «про що домовились щодо бюджету?». Rozmova шукає в розшифровках і звітах на Маці, а модель відповідає з номерами джерел. Під відповіддю картки: який дзвінок, хто сказав і на якій хвилині. У хмару йдуть лише знайдені уривки.</p></div>
+      <div class="card"><h3>Огляд</h3><p>Тиждень, місяць, 3 місяці, рік або весь час. Хвилини розмов по днях, твоя частка розмови й темп поруч із нормою, твої запитання й перебивання, люди, програми й дні тижня.</p></div>
+      <div class="card"><h3>Статистика без нейронок</h3><p>Хто скільки говорив, твій темп, запитання, перебивання, паузи, слова-паразити. Рахується з таймкодів слів, без мовних моделей.</p></div>
+      <div class="card"><h3>Календар дзвінків</h3><p>Записані дзвінки заповнені кольором, зустрічі з Календаря macOS обведені пунктиром, сьогодні виділено. Збоку розклад вибраного дня. Дзвінок отримує назву події, а перед онлайн-зустріччю приходить нагадування.</p></div>
+      <div class="card"><h3>«Мої дзвінки»</h3><p>Усі розмови в одному вікні. Пошук <kbd>⌘F</kbd> по всіх розшифровках відкриває потрібну репліку, а розшифровку можна скопіювати одним кліком, з іменами й таймкодами.</p></div>
+      <div class="card"><h3>Задачі в Нагадування</h3><p>Пункти «хто що робить» зі звіту можна відредагувати й додати в список Rozmova в Нагадуваннях macOS.</p></div>
+      <div class="card"><h3>Експорт</h3><p>Markdown для нотаток, SRT або VTT для відео, звичайний TXT.</p></div>
+      <div class="card"><h3>Видалив запис, статистика лишилась</h3><p>Відео й аудіо займають місце, а розшифровка з цифрами майже нічого. Прибери запис у меню «Дії», і розшифровка, статистика й учасники лишаться та й далі рахуються в огляді. Окремі доріжки програма чистить сама через 2 тижні.</p></div>
+      <div class="card"><h3>Приватність</h3><p>Ні акаунтів, ні аналітики. Записи лежать у теці на твоєму Маці. Ключі API зберігаються у Зв'язці ключів macOS, і вікно налаштувань їх не показує.</p></div>
+      <div class="card"><h3>Оновлення в один клік</h3><p>Rozmova сама перевіряє нові версії й ставить їх з меню. Бере лише релізи, підписані сертифікатом автора, чужий чи змінений файл відкидає. Якщо перевірка не вдалась, меню скаже чому.</p></div>
+      <div class="card"><h3>Дві мови інтерфейсу</h3><p>Українська й англійська, перемикаються в налаштуваннях. Звіт пишеться тією самою мовою.</p></div>
+      <div class="card"><h3>Без лімітів</h3><p>Скільки завгодно дзвінків будь-якої довжини. Ні лічильника хвилин, ні платного плану.</p></div>
     </div>
   </div>
 </section>
@@ -252,7 +123,7 @@
       <div class="card"><h3>Помічає</h3><p>Раз на 2 секунди дивиться, яка програма тримає мікрофон. Програми для диктування (Superwhisper, Wispr Flow) дзвінком не вважаються.</p></div>
       <div class="card"><h3>Пише</h3><p>Мікрофон і звук системи на одній шкалі часу, плюс екран, якщо ввімкнено. Дзвінок закінчився — запис зупиняється сам.</p></div>
       <div class="card"><h3>Розшифровує</h3><p>За кілька хвилин приходить сповіщення «Розшифровка готова»: текст із часом і тим, хто говорить.</p></div>
-      <div class="card"><h3>Рахує</h3><p>Статистика рахується з таймкодів слів, без мовних моделей. Усе одразу видно в «Моїх дзвінках». Поки йде розшифровка, угорі списку крутиться індикатор.</p></div>
+      <div class="card"><h3>Рахує</h3><p>Статистика й огляд оновлюються одразу, звіт пишеться, якщо ти обрав модель.</p></div>
     </div>
   </div>
 </section>
@@ -261,34 +132,39 @@
   <div class="wrap">
     <h2>Як це виглядає</h2>
     <p class="sub">Вікно «Мої дзвінки». Натискай вкладки.</p>
-    <div class="tabs" role="tablist">
-      <button role="tab" aria-selected="true" data-p="p1">Огляд</button>
-      <button role="tab" aria-selected="false" data-p="p2">Дзвінок</button>
-      <button role="tab" aria-selected="false" data-p="p5">Люди</button>
-      <button role="tab" aria-selected="false" data-p="p3">Статистика</button>
-      <button role="tab" aria-selected="false" data-p="p4">Календар</button>
+    <div class="tabs" role="tablist" aria-label="Екрани програми">
+      <button role="tab" id="t1" aria-controls="p1" aria-selected="true" tabindex="0">Огляд</button>
+      <button role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1">Дзвінок</button>
+      <button role="tab" id="t3" aria-controls="p3" aria-selected="false" tabindex="-1">Звіт</button>
+      <button role="tab" id="t4" aria-controls="p4" aria-selected="false" tabindex="-1">Спитай дзвінки</button>
+      <button role="tab" id="t5" aria-controls="p5" aria-selected="false" tabindex="-1">Люди</button>
+      <button role="tab" id="t6" aria-controls="p6" aria-selected="false" tabindex="-1">Календар</button>
     </div>
-    <div class="panel" id="p1" role="tabpanel">
-      <img src="img/overview.webp" width="1800" height="1125" alt="Огляд за весь час: години в розмовах, активність, твоя частка розмови, темп, люди, програми й дні тижня, люди" loading="lazy">
-      <p class="caption">Одне велике число — години в розмовах, поруч активність. Нижче людей, з якими говориш найчастіше, програми й дні тижня. Видалені записи на цифри не впливають.</p>
+    <div class="panel" id="p1" role="tabpanel" aria-labelledby="t1">
+      <img src="img/overview.webp" width="1800" height="1191" alt="Огляд: перемикач періоду, час у розмовах із хвилинами по днях, чотири показники з нормою, люди, програми й дні тижня">
+      <p class="caption">Перемикач періоду вгорі, велике число — час у розмовах, поруч хвилини по днях. Нижче чотири показники з нормою, люди, програми й дні тижня. Видалені записи на цифри не впливають.</p>
     </div>
-    <div class="panel" id="p2" role="tabpanel" hidden>
-      <img src="img/call.webp" width="1800" height="1125" alt="Сторінка дзвінка: плеєр із записом екрана й розшифровка з часом і іменами" loading="lazy">
-      <p class="caption">Учасники аватарками в шапці, під нею смужка, хто й коли говорив, а нижче розшифровка. Клік на час репліки вмикає запис із цього місця, поки запис є.</p>
+    <div class="panel" id="p2" role="tabpanel" aria-labelledby="t2" hidden>
+      <img src="img/call.webp" width="1800" height="1191" alt="Сторінка дзвінка: плеєр із доріжкою розмови, розшифровка з іменами й часом, колонка важливих моментів" loading="lazy">
+      <p class="caption">Плеєр і доріжка розмови: хто й коли говорив, зірочки на позначених моментах. Праворуч колонка моментів, клік на час репліки вмикає запис із цього місця, поки запис є.</p>
     </div>
-    <div class="panel" id="p5" role="tabpanel" hidden>
-      <img src="img/people.webp" width="1800" height="1125" alt="Сторінка «Люди»: кожна людина з записами голосу, з яких Rozmova її впізнає, і списком розмов" loading="lazy">
-      <p class="caption">Кожна людина, яку ти назвав, із записами голосу з різних дзвінків. Помилковий запис можна прибрати, двох людей з'єднати в одну, а розмови з нею відкрити звідси.</p>
+    <div class="panel" id="p3" role="tabpanel" aria-labelledby="t3" hidden>
+      <img src="img/report.webp" width="1800" height="1191" alt="Вкладка «Аналіз»: підсумок дзвінка, хто що робить і відкриті питання" loading="lazy">
+      <p class="caption">Підсумок, хто що робить і відкриті питання. Задачі звідси одним кліком ідуть у Нагадування macOS.</p>
     </div>
-    <div class="panel" id="p3" role="tabpanel" hidden>
-      <img src="img/stats.webp" width="1800" height="1125" alt="Статистика дзвінка: частка розмови кожного, темп, запитання, перебивання, паузи, слова-паразити, графік темпу" loading="lazy">
-      <p class="caption">Хто скільки говорив, твій темп по хвилинах і моменти, коли ти розганявся, запитання, перебивання, найдовший монолог і слова-паразити.</p>
+    <div class="panel" id="p4" role="tabpanel" aria-labelledby="t4" hidden>
+      <img src="img/ask.webp" width="1800" height="1191" alt="«Спитай дзвінки»: відповідь із номерами джерел і картки уривків із дзвінків" loading="lazy">
+      <p class="caption">Відповідь із номерами джерел, під нею картки: з якого дзвінка, хто сказав і коли. Звідси ж можна поставити наступне питання.</p>
     </div>
-    <div class="panel" id="p4" role="tabpanel" hidden>
-      <img src="img/calendar.webp" width="1800" height="1125" alt="Календар: місяць із дзвінками по днях, зустрічі з Календаря macOS і розклад вибраного дня" loading="lazy">
-      <p class="caption">Дзвінки по днях, а поруч зустрічі з Календаря macOS: видно, що записано, а що ні. Клік на день показує його розклад, клік на дзвінок відкриває його.</p>
+    <div class="panel" id="p5" role="tabpanel" aria-labelledby="t5" hidden>
+      <img src="img/people.webp" width="1800" height="1191" alt="Сторінка «Люди»: картки людей із часткою мовлення й зразком голосу, зверху голос, що чекає на ім'я" loading="lazy">
+      <p class="caption">Кожна людина з часткою мовлення й зразком голосу. Голос без імені, схожий на знайомий, висить зверху: послухай і підтверди одним кліком.</p>
     </div>
-    <p class="fine">Знімки зроблено з вигаданими дзвінками й людьми; у програмі деталі можуть відрізнятись.</p>
+    <div class="panel" id="p6" role="tabpanel" aria-labelledby="t6" hidden>
+      <img src="img/calendar.webp" width="1800" height="1191" alt="Календар: місяць із записаними дзвінками, зустрічі з Календаря macOS пунктиром, розклад вибраного дня збоку" loading="lazy">
+      <p class="caption">Записані дзвінки заповнені, зустрічі з Календаря macOS пунктиром: видно, що записано, а що ні. Збоку розклад вибраного дня.</p>
+    </div>
+    <p class="fine">Знімки зроблено з вигаданими дзвінками й людьми.</p>
   </div>
 </section>
 
@@ -299,20 +175,20 @@
     <div class="files">
       <div>
         <h3>Відео й аудіо</h3>
-<div class="term"><span class="c">~/Documents/Calls/</span>
-└─ <span class="t">Call_2026-10-10_15-02/</span>
-   ├─ Call_2026-10-10_15-02.mp4  <span class="c"># екран зі звуком</span>
-   └─ Call_2026-10-10_15-02.m4a  <span class="c"># обидві сторони</span></div>
+<div class="term" tabindex="0"><span class="c">~/Documents/Calls/</span>
+└─ <span class="t">Call_2026-12-08_10-00/</span>
+   ├─ Call_2026-12-08_10-00.mp4  <span class="c"># екран зі звуком</span>
+   └─ Call_2026-12-08_10-00.m4a  <span class="c"># обидві сторони</span></div>
         <p>Тека змінюється в налаштуваннях, можна на зовнішній диск.</p>
       </div>
       <div>
         <h3>Розшифровка</h3>
-<div class="term">[00:18:24] <span class="o">Олена</span>: А скільки буде тривати?
+<div class="term" tabindex="0">[00:00:40] <span class="o">Олена</span>: Три ставки закривають план,
+           четверту візьмемо після квітня.
 
-[00:18:41] <span class="y">Я</span>: Знімаємо одну тридцятку,
-           з неї ріжемо пʼятнадцять і шість.
+[00:01:40] <span class="g">Марко</span>: Тоді вакансію не ставлю.
 
-[00:19:07] <span class="g">Андрій</span>: Тоді закладаємо один день?</div>
+[00:03:20] <span class="y">Я</span>: Зафіксуймо: найм відкладено.</div>
         <p>Зберігається в програмі назавжди, кілька КБ на дзвінок.</p>
       </div>
     </div>
@@ -321,19 +197,21 @@
 
 <section id="compare">
   <div class="wrap">
-    <h2>Чесно про різницю</h2>
-    <p class="sub">Rozmova поруч із типовим сервісом-нотатником.</p>
+    <h2>Чим Rozmova відрізняється</h2>
+    <p class="sub">Поруч із типовим сервісом-нотатником, пункт за пунктом.</p>
+    <div class="table">
     <table class="cmp">
-      <tr><th></th><th>Rozmova</th><th>Типовий сервіс-нотатник</th></tr>
+      <tr><th scope="col"><span class="sr">Що порівнюємо</span></th><th scope="col">Rozmova</th><th scope="col">Типовий сервіс-нотатник</th></tr>
       <tr><td>Ціна</td><td>Безкоштовно</td><td>Підписка</td></tr>
       <tr><td>Бот приєднується до дзвінка</td><td>Ні</td><td>Часто так</td></tr>
-      <tr><td>Будь-яка програма для дзвінків</td><td>✓</td><td>Зазвичай кілька популярних</td></tr>
+      <tr><td>Будь-яка програма для дзвінків</td><td>Так</td><td>Зазвичай кілька популярних</td></tr>
       <tr><td>Ліміт хвилин</td><td>Немає</td><td>На безкоштовному плані є</td></tr>
       <tr><td>Де лежать записи</td><td>На твоєму Маці</td><td>У хмарі сервісу</td></tr>
-      <tr><td>Розшифровка без інтернету</td><td>✓</td><td>—</td></tr>
-      <tr><td>Самарі й задачі від ШІ</td><td>З твоїм API-ключем нейронки</td><td>✓</td></tr>
-      <tr><td>Відкритий код</td><td>✓</td><td>—</td></tr>
+      <tr><td>Розшифровка без інтернету</td><td>Так</td><td>Ні</td></tr>
+      <tr><td>Підсумок і задачі від ШІ</td><td>На Маці (Apple, macOS 26+) або з твоїм ключем</td><td>Так</td></tr>
+      <tr><td>Відкритий код</td><td>Так</td><td>Ні</td></tr>
     </table>
+    </div>
   </div>
 </section>
 
@@ -342,9 +220,8 @@
     <h2>Що далі</h2>
     <p class="sub">Напрямки, над якими хочемо працювати. Це плани без обіцяних строків.</p>
     <div class="grid">
-      <div class="card"><h3>Самарі прямо на Маці</h3><p>✓ Є: Apple Foundation Models (macOS 26+). Українська в моделі поки обмежена — у програмі про це сказано чесно.</p></div>
-      <div class="card"><h3>Більше мов інтерфейсу</h3><p>✓ Підготовка є (експорт рядків). Самі переклади нових мов — далі.</p></div>
-      <div class="card"><h3>Нотаризація Apple</h3><p>Планується: щоб програма відкривалась без попередження macOS.</p></div>
+      <div class="card"><h3>Більше мов інтерфейсу</h3><p>Рядки інтерфейсу вже можна вивантажити для перекладу. Далі — переклади понад українську й англійську.</p></div>
+      <div class="card"><h3>Нотаризація Apple</h3><p>Щоб програма відкривалась без попередження macOS.</p></div>
     </div>
   </div>
 </section>
@@ -357,7 +234,7 @@
       <li><b>Завантаж і перетягни в «Програми»</b><span>Відкрий <code>Rozmova.dmg</code> і перетягни Rozmova на папку Applications. Або встанови одним рядком у Терміналі, команда вгорі сторінки.</span></li>
       <li><b>Перший запуск</b><span>Програма не нотаризована Apple, тож macOS спершу її заблокує. Системні параметри → Приватність і безпека → «Усе одно відкрити». Або одним рядком: <code>xattr -dr com.apple.quarantine /Applications/Rozmova.app</code></span></li>
       <li><b>Дозволи</b><span>Мікрофон — щоб писати твій голос. Для співрозмовників без екрана — дозвіл «лише системний звук» (System Audio Recording Only) у розділі «Запис екрана й системного звуку» (macOS спитає на першому такому записі, потім перезапусти програму). Повний запис екрана — лише якщо ввімкнеш екран. Сповіщення — щоб бачити «Розшифровка готова». За бажанням Календар — щоб дзвінки отримували назви зустрічей.</span></li>
-      <li><b>Користуйся</b><span>Іконка з двома бульбашками з'явиться в рядку меню. Почни будь-який дзвінок, і Rozmova спитає, чи записувати. Перша розшифровка один раз скачає модель, приблизно 0,6 ГБ.</span></li>
+      <li><b>Користуйся</b><span>Фіолетовий знак із двома бульбашками з'явиться в рядку меню, під час запису на ньому червона крапка. Почни будь-який дзвінок, і Rozmova спитає, чи записувати. Перша розшифровка один раз скачає модель, приблизно 0,6 ГБ.</span></li>
     </ol>
   </div>
 </section>
@@ -366,7 +243,8 @@
   <div class="wrap">
     <h2>Питання</h2>
     <details><summary>Чому macOS каже, що програму не можна відкрити?</summary><p>Rozmova безкоштовна й не має платного сертифіката розробника Apple, тож не нотаризована. Один раз відкрий через Системні параметри → Приватність і безпека → «Усе одно відкрити» або виконай <code>xattr -dr com.apple.quarantine /Applications/Rozmova.app</code>.</p></details>
-    <details><summary>Чи йде щось в інтернет?</summary><p>З рушієм Parakeet (за замовчуванням) розпізнавання йде на Маці, модель скачується один раз. Ще програма перевіряє GitHub на оновлення. Якщо обрати Groq, аудіо відправляється в Groq з твоїм ключем. Якщо додати API-ключ нейронки для звітів, текст розшифровки відправляється постачальнику моделі на твій вибір: xAI, OpenAI, Anthropic або твій сервер.</p></details>
+    <details><summary>Чи йде щось в інтернет?</summary><p>З рушієм Parakeet (типово) розпізнавання йде на Маці, модель скачується один раз. Ще програма перевіряє GitHub на оновлення. Якщо обрати Groq, аудіо відправляється в Groq з твоїм ключем. Звіт від Apple пишеться на Маці. Якщо для звіту обрати Claude, Grok, OpenAI чи свій сервер, туди йде текст розшифровки, а для «Спитай дзвінки» — лише знайдені уривки.</p></details>
+    <details><summary>Де зберігаються ключі API?</summary><p>У Зв'язці ключів macOS. Налаштування показують лише, чи ключ додано; сам ключ на екран не виводиться.</p></details>
     <details><summary>Навіщо доступ до Календаря?</summary><p>Він не обовʼязковий. Якщо дозволити, у «Моїх дзвінках» → «Календар» поруч із дзвінками видно зустрічі, а дзвінок, що йшов під час події, отримує її назву замість «Дзвінок у Zoom». Rozmova календар лише читає.</p></details>
     <details><summary>Не пишеться звук співрозмовника</summary><p>Для запису лише звуку потрібен дозвіл «лише системний звук» (System Audio Recording Only): Системні параметри → Приватність і безпека → Запис екрана й системного звуку → увімкни Rozmova в цьому розділі й перезапусти програму. Якщо пишеш ще й екран — увімкни повний дозвіл на екран і системний звук.</p></details>
     <details><summary>Віконце з'являється, коли я диктую текст</summary><p>Популярні програми для диктування Rozmova пропускає сама. Для решти натисни у віконці «Це не дзвінок», і ця програма більше не потурбує.</p></details>
@@ -374,10 +252,11 @@
     <details><summary>Наскільки точно розрізняються співрозмовники?</summary><p>«Я» — окрема доріжка, тож точно, якщо ти в навушниках. Інших програма ділить за голосом, і це здогадка: схожі голоси можуть злитися в один. Ім'я Rozmova ставить сама лише коли певна, коли голос тільки схожий — пропонує його кнопкою, а незнайомого лишає без імені. Помилку видно й можна виправити на сторінці «Люди».</p></details>
     <details><summary>Що буде з дзвінком, якщо видалити відео й аудіо?</summary><p>Нічого страшного: у меню «Дії» → «Видалити запис» файли потрапляють у Смітник, а розшифровка, статистика й учасники лишаються. Дзвінок і далі в списку та в огляді. Лише «Видалити дзвінок повністю» прибирає все. Але без запису вже не можна розшифрувати його знову.</p></details>
     <details><summary>А це взагалі законно — записувати дзвінки?</summary><p>Залежить від країни, але правило просте: попереджай людей, що дзвінок записується.</p></details>
-    <details><summary>Як оновлюватися?</summary><p>Rozmova перевіряє GitHub під час запуску й кожні 6 годин. Коли вийде нова версія, у меню з'явиться кнопка, що оновить програму. Або ще раз виконай команду встановлення з початку сторінки.</p></details>
+    <details><summary>Як оновлюватися?</summary><p>Rozmova перевіряє GitHub під час запуску й кожні 6 годин. Коли вийде нова версія, у меню з'явиться кнопка, що оновить програму. Ставиться лише реліз, підписаний сертифікатом автора. Або ще раз виконай команду встановлення з початку сторінки.</p></details>
     <details><summary>Як зібрати самому?</summary><p>Потрібні Command Line Tools зі Swift 6 (<code>xcode-select --install</code>). Далі <code>git clone https://github.com/slavashootit/rozmova.git &amp;&amp; cd rozmova &amp;&amp; ./build.sh</code>.</p></details>
   </div>
 </section>
+</main>
 
 <footer>
   <div class="wrap">
@@ -387,10 +266,23 @@
 </footer>
 
 <script>
-  document.querySelectorAll('.tabs button').forEach(function (b) {
-    b.addEventListener('click', function () {
-      document.querySelectorAll('.tabs button').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
-      document.querySelectorAll('.panel').forEach(function (p) { p.hidden = p.id !== b.dataset.p; });
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tabs [role="tab"]'));
+  function pick(b, focus) {
+    tabs.forEach(function (x) {
+      var on = x === b;
+      x.setAttribute('aria-selected', on ? 'true' : 'false');
+      x.tabIndex = on ? 0 : -1;
+      document.getElementById(x.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (focus) b.focus();
+  }
+  tabs.forEach(function (b, i) {
+    b.addEventListener('click', function () { pick(b, false); });
+    b.addEventListener('keydown', function (e) {
+      var n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (n === undefined) return;
+      e.preventDefault();
+      pick(tabs[(n + tabs.length) % tabs.length], true);
     });
   });
   document.getElementById('copy').addEventListener('click', function () {
