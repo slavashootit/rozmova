@@ -31,12 +31,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Prefs.settleLanguageDefault()
+        DS.registerFonts()
         try? FileManager.default.createDirectory(at: Prefs.recordingsFolder, withIntermediateDirectories: true)
         setUpStatusItem()
         DockPresence.installMainMenu()
 
         notifier.setUp()
         notifier.onOpen = { [weak self] url in self?.open(url) }
+        cabinet.library.onToggleRecording = { [weak self] in self?.toggleRecording() }
+        cabinet.library.onOpenSettings = { [weak self] in self?.openSettings() }
         cabinet.library.onReprocess = { [weak self] layout in self?.enqueue(layout) }
         cabinet.library.onSaveFailure = { [weak self] message in
             self?.notifier.post(title: tr("Не збереглося", "Couldn't save"), body: message)
@@ -443,6 +446,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateStatus() {
+        if cabinet.library.recording != (session != nil) { cabinet.library.recording = session != nil }
         guard let button = statusItem?.button else { return }
         let symbol: String
         let tint: NSColor?

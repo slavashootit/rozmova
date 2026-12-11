@@ -15,6 +15,8 @@ public enum DesignShots {
         }
         AIProvider.previewCurrent = .anthropic
         AIProvider.previewReady = true
+        DS.registerFonts(from: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Resources/Fonts").standardizedFileURL)
         defer {
             AIProvider.previewCurrent = nil
             AIProvider.previewReady = nil

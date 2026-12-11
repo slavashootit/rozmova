@@ -29,6 +29,7 @@ struct CallRecord: Identifiable {
             return unique.count > 3 ? shown + tr(" і ще \(unique.count - 3)", " and \(unique.count - 3) more") : shown
         }
         if meta.title?.hasPrefix("Meet:") == true { return tr("Зустріч у Meet", "Meet meeting") }
+        if meta.title == nil, meta.app == Labels.manualApp { return tr("Запис без назви", "Untitled recording") }
         return meta.displayTitle
     }
 
@@ -109,6 +110,11 @@ final class CallLibrary: ObservableObject {
     @Published var askDeleteMedia = false
     @Published var askDeleteCall = false
 
+    /// Set by AppDelegate: the window's "Record" and "Settings" buttons.
+    var onToggleRecording: () -> Void = {}
+    var onOpenSettings: () -> Void = {}
+    @Published var recording = false
+
     /// Set by AppDelegate: transcribe a call again (while its separate tracks still exist).
     var onReprocess: (Layout) -> Void = { _ in }
     /// Persist failed (rename / merge / meta): surfaced as a notification.
@@ -162,6 +168,7 @@ final class CallLibrary: ObservableObject {
     /// In-memory fixture for the design snapshot harness. Does not read or write History.
     func installDesignPreview(calls: [CallRecord], selection: String) {
         self.calls = calls
+        DS.assignColors(to: calls)
         self.selection = selection
         loaded = true
     }
@@ -301,6 +308,7 @@ final class CallLibrary: ObservableObject {
             await MainActor.run {
                 guard generation == self.reloadGeneration else { return }
                 self.calls = loaded
+                DS.assignColors(to: loaded)
                 self.loaded = true
                 self.linkEvents()
                 self.people = People.load()

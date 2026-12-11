@@ -24,6 +24,10 @@ final class CabinetWindowController {
                 defer: false
             )
             window.title = tr("Мої дзвінки", "My Calls")
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.backgroundColor = NSColor(DS.background)
             window.isReleasedWhenClosed = false
             window.setFrameAutosaveName("Cabinet")
             window.contentView = NSHostingView(rootView: CabinetView(library: library, player: player))
@@ -110,10 +114,8 @@ struct CabinetView: View {
     @ObservedObject var player: PlayerModel
 
     var body: some View {
-        NavigationSplitView {
-            CallList(library: library)
-                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 400)
-        } detail: {
+        HStack(spacing: 0) {
+            Sidebar(library: library)
             Group {
                 if let call = library.selected {
                     CallDetail(call: call, library: library, player: player)
@@ -128,93 +130,12 @@ struct CabinetView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(DS.background)
         }
+        .ignoresSafeArea(edges: .top)
         .frame(minWidth: 960, minHeight: 600)
-        .tint(Theme.accent)
+        .dsWindow()
         .environment(\.locale, L10n.locale)
-    }
-}
-
-// MARK: - Sidebar
-
-private struct CallList: View {
-    @ObservedObject var library: CallLibrary
-
-    var body: some View {
-        List(selection: Binding(
-            get: { library.selection },
-            set: { newValue in
-                if newValue == CallLibrary.askID {
-                    library.openAskPage()
-                } else {
-                    library.selection = newValue
-                }
-            }
-        )) {
-            if library.processing > 0 {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(tr("Розшифровую запис…", "Transcribing…")).font(.callout).foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 2)
-            }
-            Label(tr("Огляд", "Overview"), systemImage: "chart.bar.xaxis")
-                .tag(CallLibrary.overviewID)
-            Label(tr("Календар", "Calendar"), systemImage: "calendar")
-                .tag(CallLibrary.calendarID)
-            Label(tr("Люди", "People"), systemImage: "person.2")
-                .tag(CallLibrary.peopleID)
-            Label(tr("Спитай дзвінки", "Ask your calls"), systemImage: "sparkle.magnifyingglass")
-                .tag(CallLibrary.askID)
-                .accessibilityHint(tr("Відкрити сторінку питання", "Open the question page"))
-            ForEach(library.weeks) { week in
-                Section(week.id) {
-                    ForEach(week.calls) { call in
-                        CallRow(call: call, snippet: library.snippet(for: call))
-                    }
-                }
-            }
-            if library.query.trimmingCharacters(in: .whitespaces).isEmpty, !library.shortCalls.isEmpty {
-                Section {
-                    DisclosureGroup(isExpanded: $library.showShort) {
-                        ForEach(library.shortCalls) { call in
-                            CallRow(call: call, snippet: nil)
-                        }
-                    } label: {
-                        Text(tr("Короткі записи · \(library.shortCalls.count)", "Short recordings · \(library.shortCalls.count)"))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .listStyle(.sidebar)
-        .searchable(text: $library.query, placement: .sidebar, prompt: tr("Пошук у розмовах", "Search conversations"))
-    }
-}
-
-private struct CallRow: View {
-    let call: CallRecord
-    /// The matching words while searching, shown instead of the date.
-    var snippet: String?
-
-    var body: some View {
-        HStack(spacing: 10) {
-            AppBadge(app: call.meta.app, size: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(call.title).fontWeight(.medium).lineLimit(1)
-                Text(snippet ?? Format.dayTime(call.meta.started))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 4)
-            Text(Format.minutes(call.meta.duration))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 3)
     }
 }
 
@@ -591,7 +512,7 @@ private struct CallDetail: View {
                             HStack(spacing: -7) {
                                 ForEach(call.speakers.prefix(5), id: \.self) { speaker in
                                     Avatar(name: call.name(of: speaker),
-                                           color: Palette.color(for: speaker, in: call.speakers), size: 22)
+                                           color: call.color(of: speaker), size: 22)
                                         .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 2))
                                 }
                             }
@@ -668,7 +589,7 @@ private struct TalkStrip: View {
                     RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.06))
                     ForEach(Array(call.turns.enumerated()), id: \.offset) { _, turn in
                         Rectangle()
-                            .fill(Palette.color(for: turn.speaker, in: call.speakers))
+                            .fill(call.color(of: turn.speaker))
                             .frame(width: max(1.5, box.size.width * (turn.end - turn.start) / total))
                             .offset(x: box.size.width * turn.start / total)
                     }
@@ -684,7 +605,7 @@ private struct TalkStrip: View {
             HStack(spacing: 14) {
                 ForEach(call.speakers, id: \.self) { speaker in
                     HStack(spacing: 5) {
-                        Circle().fill(Palette.color(for: speaker, in: call.speakers)).frame(width: 7, height: 7)
+                        Circle().fill(call.color(of: speaker)).frame(width: 7, height: 7)
                         Text(call.name(of: speaker)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -842,7 +763,7 @@ private struct TranscriptView: View {
                         ForEach(turns) { item in
                             let turn = item.segment
                             let name = call.name(of: turn.speaker)
-                            let color = Palette.color(for: turn.speaker, in: call.speakers)
+                            let color = call.color(of: turn.speaker)
                             let marked = bookmarked.contains(item.id)
                             HStack(alignment: .top, spacing: 12) {
                                 Avatar(name: name, color: color, size: 30)
@@ -951,7 +872,7 @@ private struct StatsView: View {
                 HStack(spacing: 2) {
                     ForEach(stats.shares) { share in
                         Rectangle()
-                            .fill(Palette.color(for: share.id, in: call.speakers))
+                            .fill(call.color(of: share.id))
                             .frame(width: max(2, (geometry.size.width - CGFloat(stats.shares.count) * 2) * CGFloat(share.fraction)))
                     }
                 }
@@ -960,7 +881,7 @@ private struct StatsView: View {
             .frame(height: 14)
             ForEach(stats.shares) { share in
                 HStack(spacing: 8) {
-                    Circle().fill(Palette.color(for: share.id, in: call.speakers)).frame(width: 9, height: 9)
+                    Circle().fill(call.color(of: share.id)).frame(width: 9, height: 9)
                     Text(call.name(of: share.id))
                     Spacer()
                     Text("\(Int((share.fraction * 100).rounded()))% · \(Format.minutes(share.seconds))")
@@ -1044,7 +965,7 @@ private struct PeopleView: View {
             Section {
                 ForEach(call.speakers, id: \.self) { speaker in
                     HStack(spacing: 10) {
-                        Avatar(name: call.name(of: speaker), color: Palette.color(for: speaker, in: call.speakers), size: 26)
+                        Avatar(name: call.name(of: speaker), color: call.color(of: speaker), size: 26)
                         TextField(Labels.speaker(speaker), text: Binding(
                             get: { call.meta.speakerNames?[speaker] ?? "" },
                             set: { library.rename(speaker, to: $0, in: call.id) }
@@ -1300,24 +1221,26 @@ struct Avatar: View {
 
     var body: some View {
         Text(String(name.prefix(1)).uppercased())
-            .font(.system(size: size * 0.45, weight: .semibold))
-            .foregroundStyle(.white)
+            .font(DS.font(size * 0.43, .bold))
+            .foregroundStyle(color)
             .frame(width: size, height: size)
-            .background(Circle().fill(color.gradient))
+            .background(Circle().fill(color.opacity(0.16)))
     }
 }
 
-/// A colored rounded square with a symbol for the call app.
+/// A tinted rounded square with a symbol for the call app.
 struct AppBadge: View {
     let app: String
     let size: CGFloat
 
     var body: some View {
+        let color = DS.appColor(app)
         Image(systemName: AppStyle.symbol(app))
-            .font(.system(size: size * 0.45, weight: .semibold))
-            .foregroundStyle(.white)
+            .font(.system(size: size * 0.42, weight: .medium))
+            .foregroundStyle(color)
             .frame(width: size, height: size)
-            .background(RoundedRectangle(cornerRadius: size * 0.27).fill(AppStyle.color(app).gradient))
+            .background(RoundedRectangle(cornerRadius: size * 0.28).fill(color.opacity(0.14)))
+            .accessibilityHidden(true)
     }
 }
 
@@ -1335,18 +1258,7 @@ enum AppStyle {
         }
     }
 
-    static func color(_ app: String) -> Color {
-        switch app {
-        case "Zoom", "Webex": return .blue
-        case "FaceTime", "WhatsApp": return .green
-        case "Chrome", "Safari", "Arc", "Firefox", "Edge", "Brave", "Opera": return .teal
-        case "Telegram", "Skype": return .cyan
-        case "Slack": return .purple
-        case "Teams", "Viber": return .indigo
-        case "Discord": return .indigo
-        default: return .gray
-        }
-    }
+    static func color(_ app: String) -> Color { DS.appColor(app) }
 }
 
 // MARK: - Helpers
@@ -1370,23 +1282,9 @@ private struct PlayerView: NSViewRepresentable {
     }
 }
 
-/// One accent (the teal of the icon) and a calm surface: blocks are told apart by tone and
-/// air, not by outlines.
 enum Theme {
-    static let accent = Color(red: 0.13, green: 0.66, blue: 0.53)
-    private static let people: [Color] = [
-        Color(red: 0.13, green: 0.66, blue: 0.53), .orange, .indigo, .pink, .cyan, .yellow, .purple, .mint,
-    ]
-
-    /// The same person always gets the same colour.
-    static func color(for name: String) -> Color {
-        // FNV-1a: close names (Артем, Таня) still land on different colours.
-        var hash: UInt64 = 14_695_981_039_346_656_037
-        for byte in name.utf8 {
-            hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
-        }
-        return people[Int(hash % UInt64(people.count))]
-    }
+    static let accent = DS.accent
+    static func color(for name: String) -> Color { DS.color(forPerson: name) }
 }
 
 /// A block tone one step off the window background; no border.
@@ -1394,18 +1292,7 @@ struct Surface: ViewModifier {
     let radius: CGFloat
 
     func body(content: Content) -> some View {
-        content.background(RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(Color.primary.opacity(0.045)))
-    }
-}
-
-enum Palette {
-    private static let others: [Color] = [.orange, .green, .purple, .pink, .teal, .brown]
-
-    static func color(for speaker: String, in speakers: [String]) -> Color {
-        if speaker == Transcriber.me { return .blue }
-        let index = speakers.filter { $0 != Transcriber.me }.firstIndex(of: speaker) ?? 0
-        return others[index % others.count]
+        content.card(radius: radius)
     }
 }
 
