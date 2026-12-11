@@ -14,6 +14,7 @@ final class TrackWriter: @unchecked Sendable {
     private var written: AVAudioFramePosition = 0
     /// Added to buffer times if the source clock turns out not to be the host clock.
     private var clockCorrection: Double?
+    private var failures = 0
 
     init(url: URL, origin: Double) throws {
         let settings: [String: Any] = [
@@ -26,11 +27,19 @@ final class TrackWriter: @unchecked Sendable {
         self.origin = origin
     }
 
+    /// Failures + frames written so far (thread-safe snapshot).
+    func snapshot() -> (failures: Int, frames: AVAudioFramePosition) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (failures, written)
+    }
+
     /// `time`: host-clock seconds of the buffer's first frame. Safe to call from any thread.
     func append(_ buffer: AVAudioPCMBuffer, at time: Double) {
         lock.lock()
         defer { lock.unlock() }
-        guard let file, buffer.frameLength > 0, let converted = convert(buffer) else { return }
+        guard let file, buffer.frameLength > 0 else { return }
+        guard let converted = convert(buffer) else { return }
 
         if clockCorrection == nil {
             let now = CACurrentMediaTime()
@@ -48,6 +57,7 @@ final class TrackWriter: @unchecked Sendable {
             try file.write(from: converted)
             written += AVAudioFramePosition(converted.frameLength)
         } catch {
+            failures += 1
             Log.info("Audio write failed: \(error.localizedDescription)")
         }
     }
@@ -66,10 +76,16 @@ final class TrackWriter: @unchecked Sendable {
             converter = AVAudioConverter(from: buffer.format, to: format)
             converter?.downmix = true
         }
-        guard let converter else { return nil }
+        guard let converter else {
+            failures += 1
+            return nil
+        }
         let ratio = format.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1024
-        guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
+        guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else {
+            failures += 1
+            return nil
+        }
         var consumed = false
         var error: NSError?
         converter.convert(to: output, error: &error) { _, status in
@@ -82,6 +98,7 @@ final class TrackWriter: @unchecked Sendable {
             return buffer
         }
         if let error {
+            failures += 1
             Log.info("Audio convert failed: \(error.localizedDescription)")
             return nil
         }
@@ -91,13 +108,18 @@ final class TrackWriter: @unchecked Sendable {
     private func writeSilence(seconds: Double, to file: AVAudioFile) {
         var remaining = AVAudioFrameCount(seconds * format.sampleRate)
         let chunk: AVAudioFrameCount = 48_000
-        guard let silence = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else { return }
+        guard let silence = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else {
+            failures += 1
+            return
+        }
         silence.floatChannelData![0].update(repeating: 0, count: Int(chunk))
         while remaining > 0 {
             silence.frameLength = min(chunk, remaining)
             do {
                 try file.write(from: silence)
             } catch {
+                failures += 1
+                Log.info("Silence write failed: \(error.localizedDescription)")
                 return
             }
             written += AVAudioFramePosition(silence.frameLength)

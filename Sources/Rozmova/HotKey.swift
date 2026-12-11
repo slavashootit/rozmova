@@ -55,14 +55,22 @@ final class HotKey {
 
 extension HotKey {
     static let recordShortcut = "⌃⌥R"
+    static let markShortcut = "⌃⌥M"
 
     /// ⌃⌥R: start or stop a recording.
     static func record(_ action: @escaping () -> Void) -> HotKey? {
         HotKey(keyCode: kVK_ANSI_R, modifiers: controlKey | optionKey, action: action)
+    }
+
+    /// ⌃⌥M: bookmark the current moment while recording.
+    static func markMoment(_ action: @escaping () -> Void) -> HotKey? {
+        HotKey(keyCode: kVK_ANSI_M, modifiers: controlKey | optionKey, action: action)
     }
 }
 
 extension Notification.Name {
     /// Posted by the settings window when the shortcut is switched on or off.
     static let rozmovaHotKeyChanged = Notification.Name("RozmovaHotKeyChanged")
+    /// Re-open the first-run wizard from Settings.
+    static let rozmovaShowFirstRun = Notification.Name("RozmovaShowFirstRun")
 }

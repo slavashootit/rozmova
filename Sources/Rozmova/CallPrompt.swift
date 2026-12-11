@@ -148,10 +148,10 @@ struct CallPromptView: View {
                 appIcon
                 VStack(alignment: .leading, spacing: 3) {
                     Text(tr("Дзвінок у \(model.appName)", "Call in \(model.appName)"))
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(DS.title(15))
                     Text(model.title.map(Labels.eventTitle) ?? tr("Записати цю розмову?", "Record this conversation?"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .font(DS.font(12))
+                        .foregroundStyle(DS.secondary)
                         .lineLimit(2)
                 }
                 Spacer(minLength: 0)
@@ -160,7 +160,7 @@ struct CallPromptView: View {
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(.secondary)
                         .frame(width: 20, height: 20)
-                        .background(Circle().fill(Color.primary.opacity(0.08)))
+                        .background(Circle().fill(DS.active))
                 }
                 .buttonStyle(.plain)
                 .help(tr("Закрити", "Close"))
@@ -172,7 +172,7 @@ struct CallPromptView: View {
                         // Phase animation stays on the dot; a repeating withAnimation would
                         // also animate the card's layout and make everything wobble.
                         Circle()
-                            .fill(Color.white)
+                            .fill(DS.onAccent)
                             .frame(width: 8, height: 8)
                             .phaseAnimator([1.0, 0.35]) { dot, opacity in
                                 dot.opacity(opacity)
@@ -200,16 +200,13 @@ struct CallPromptView: View {
                         .help(tr("Більше не питати для \(model.appName)", "Don't ask again for \(model.appName)"))
                 }
             }
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
+            .font(DS.font(12))
+            .foregroundStyle(DS.secondary)
         }
         .padding(16)
         .frame(width: 330)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
-        )
+        .card(radius: 16, border: DS.borderStrong)
+        .dsWindow()
     }
 
     @ViewBuilder
@@ -221,9 +218,9 @@ struct CallPromptView: View {
         } else {
             Image(systemName: "phone.fill")
                 .font(.system(size: 18))
-                .foregroundStyle(.white)
+                .foregroundStyle(DS.onAccent)
                 .frame(width: 40, height: 40)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.green))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DS.accent))
         }
     }
 }
@@ -233,11 +230,11 @@ private struct PillButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(prominent ? Color.white : Color.primary)
+            .font(DS.font(13, .semibold))
+            .foregroundStyle(prominent ? DS.onAccent : DS.text)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
-            .background(Capsule().fill(prominent ? Color.red : Color.primary.opacity(0.08)))
+            .background(Capsule().fill(prominent ? DS.record : DS.active))
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
     }

@@ -29,6 +29,7 @@ struct CallRecord: Identifiable {
             return unique.count > 3 ? shown + tr(" і ще \(unique.count - 3)", " and \(unique.count - 3) more") : shown
         }
         if meta.title?.hasPrefix("Meet:") == true { return tr("Зустріч у Meet", "Meet meeting") }
+        if meta.title == nil, meta.app == Labels.manualApp { return tr("Запис без назви", "Untitled recording") }
         return meta.displayTitle
     }
 
@@ -90,6 +91,7 @@ final class CallLibrary: ObservableObject {
     static let overviewID = "overview"
     static let calendarID = "calendar"
     static let peopleID = "people"
+    static let askID = "ask"
 
     /// Everyone with voice samples, for the "Люди" page.
     @Published private(set) var people: [Person] = []
@@ -108,10 +110,20 @@ final class CallLibrary: ObservableObject {
     @Published var askDeleteMedia = false
     @Published var askDeleteCall = false
 
+    /// Set by AppDelegate: the window's "Record" and "Settings" buttons.
+    var onToggleRecording: () -> Void = {}
+    var onOpenSettings: () -> Void = {}
+    @Published var recording = false
+
     /// Set by AppDelegate: transcribe a call again (while its separate tracks still exist).
     var onReprocess: (Layout) -> Void = { _ in }
+    /// Persist failed (rename / merge / meta): surfaced as a notification.
+    var onSaveFailure: (String) -> Void = { _ in }
 
     var selected: CallRecord? { calls.first { $0.id == selection } }
+
+    /// Generation so a slow reload does not overwrite a newer one.
+    private var reloadGeneration = 0
 
     var overview: Overview { Overview(calls.filter { !$0.isShort }.map(\.summary), period: period) }
 
@@ -121,24 +133,240 @@ final class CallLibrary: ObservableObject {
     /// People whose full list of voice samples is open on the "Люди" page.
     @Published var openSamples: Set<String> = []
 
+    /// Questions of this run of the app, newest first. Not saved to disk.
+    @Published private(set) var recentQuestions: [RecentQuestion] = []
+    struct RecentQuestion: Identifiable, Equatable {
+        let text: String
+        let date: Date
+        var id: String { text }
+    }
+    /// The search in progress, so "Cancel" can stop waiting for it.
+    private var askTask: Task<Void, Never>?
+    private var askGeneration = 0
+
+    /// "Ask your calls" field + answer.
+    @Published var askQuery = ""
+    @Published var askBusy = false
+    @Published var askAnswer: AskCalls.Answer?
+    /// Reminders sheet for the selected call.
+    @Published var remindersOpen = false
+    @Published var reminderTasks: [CallTaskDraft] = []
+    @Published var reminderListID: String = ""
+    @Published var reminderBusy = false
+    @Published var reminderNote = ""
+    /// False for a hint, true when something failed.
+    @Published var reminderNoteWarns = false
+
     var shortCalls: [CallRecord] { calls.filter(\.isShort) }
 
+    /// The question the shown answer belongs to (the field may be edited meanwhile).
+    private(set) var askedQuestion = ""
+    /// Where Back on the answer page returns. Nil sends the reader to Overview.
+    private var askReturn: String?
+
+    func openAskPage() {
+        if selection != Self.askID {
+            askReturn = selection
+        }
+        selection = Self.askID
+    }
+
+    func leaveAskPage() {
+        selection = askReturn ?? Self.overviewID
+        askReturn = nil
+    }
+
+    /// In-memory fixture for the design snapshot harness. Does not read or write History.
+    func installDesignPreview(calls: [CallRecord], selection: String) {
+        self.calls = calls
+        DS.assignColors(to: calls)
+        self.selection = selection
+        loaded = true
+    }
+
+    func installDesignPeople(_ people: [Person]) {
+        self.people = people
+        loaded = true
+    }
+
+    func installDesignAsk(question: String, answer: AskCalls.Answer) {
+        askedQuestion = question
+        askQuery = ""
+        askAnswer = answer
+        askBusy = false
+        selection = Self.askID
+    }
+
+    func installDesignReminders(tasks: [CallTaskDraft]) {
+        reminderTasks = tasks
+        reminderBusy = false
+        reminderNote = ""
+        reminderNoteWarns = false
+        remindersOpen = true
+    }
+
+    func askCalls() {
+        let q = askQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, !askBusy else { return }
+        let earlier: AskCalls.Earlier? = {
+            guard let answer = askAnswer, !askedQuestion.isEmpty, q != askedQuestion else { return nil }
+            let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            return AskCalls.Earlier(question: askedQuestion, answer: text)
+        }()
+        askBusy = true
+        askAnswer = nil
+        askedQuestion = q
+        askQuery = ""
+        selection = Self.askID
+        recentQuestions.removeAll { $0.text == q }
+        recentQuestions.insert(RecentQuestion(text: q, date: Date()), at: 0)
+        recentQuestions = Array(recentQuestions.prefix(5))
+        let snapshot = calls
+        askGeneration += 1
+        let generation = askGeneration
+        askTask = Task {
+            let answer = await AskCalls.answer(query: q, calls: snapshot, earlier: earlier)
+            await MainActor.run {
+                // A cancelled search that answers late is ignored.
+                guard generation == self.askGeneration else { return }
+                self.askAnswer = answer
+                self.askBusy = false
+            }
+        }
+    }
+
+    /// Stops waiting and gives the question back to the field.
+    func cancelAsk() {
+        guard askBusy else { return }
+        askGeneration += 1
+        askTask?.cancel()
+        askBusy = false
+        askQuery = askedQuestion
+        askedQuestion = ""
+    }
+
+    /// Back to the empty page, ready for a new question.
+    func resetAsk() {
+        askAnswer = nil
+        askedQuestion = ""
+        askQuery = ""
+    }
+
+    func prepareReminders(for call: CallRecord) {
+        remindersOpen = true
+        reminderBusy = true
+        reminderNote = ""
+        reminderNoteWarns = false
+        reminderTasks = []
+        reminderListID = ""
+        let callCopy = call
+        Task {
+            let allowed = await RemindersExport.requestAccess()
+            guard allowed else {
+                await MainActor.run {
+                    self.reminderBusy = false
+                    self.reminderNote = tr("Немає доступу до Нагадувань.", "No access to Reminders.")
+                    self.reminderNoteWarns = true
+                }
+                return
+            }
+            // Do not create the Rozmova list yet — only when the user presses Add.
+            let existingID = await Task.detached {
+                RemindersExport.existingRozmovaList()?.calendarIdentifier ?? ""
+            }.value
+            do {
+                let tasks = try await RemindersExport.extractTasks(for: callCopy)
+                await MainActor.run {
+                    self.reminderListID = existingID
+                    self.reminderTasks = tasks.isEmpty
+                        ? [CallTaskDraft(who: "", what: "", due: nil)]
+                        : tasks
+                    self.reminderBusy = false
+                    if tasks.isEmpty {
+                        self.reminderNote = tr("Автоматично задач не знайдено — допиши рядок нижче або натисни «Додати рядок».",
+                                               "No tasks were extracted — fill in the row below or press “Add row”.")
+                        self.reminderNoteWarns = false
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.reminderTasks = [CallTaskDraft(who: "", what: "", due: nil)]
+                    self.reminderBusy = false
+                    self.reminderNote = error.localizedDescription
+                    self.reminderNoteWarns = true
+                }
+            }
+        }
+    }
+
+    func addBlankReminderTask() {
+        reminderTasks.append(CallTaskDraft(who: "", what: "", due: nil))
+    }
+
+    func saveReminders(for call: CallRecord) {
+        let tasks = reminderTasks
+        let title = call.title
+        let date = call.meta.started
+        reminderBusy = true
+        reminderNote = ""
+        reminderNoteWarns = false
+        Task.detached(priority: .userInitiated) {
+            do {
+                let list = try RemindersExport.defaultList()
+                try RemindersExport.add(tasks: tasks, list: list, callTitle: title, callDate: date)
+                await MainActor.run {
+                    self.reminderListID = list.calendarIdentifier
+                    self.reminderNote = tr("Додано в Нагадування.", "Added to Reminders.")
+                    self.remindersOpen = false
+                    self.reminderBusy = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.reminderNote = error.localizedDescription
+                    self.reminderNoteWarns = true
+                    self.reminderBusy = false
+                }
+            }
+        }
+    }
+
+    /// False until the first read from disk is done: until then "no calls" would be a lie.
+    @Published private(set) var loaded = false
+
     func reload() {
+        reloadGeneration += 1
+        let generation = reloadGeneration
+        let history = Prefs.historyFolder
+        Task.detached(priority: .userInitiated) {
+            let loaded = Self.loadCalls(from: history)
+            await MainActor.run {
+                guard generation == self.reloadGeneration else { return }
+                self.calls = loaded
+                DS.assignColors(to: loaded)
+                self.loaded = true
+                self.linkEvents()
+                self.people = People.load()
+                let pages = [Self.overviewID, Self.calendarID, Self.peopleID, Self.askID]
+                if self.selection == nil
+                    || (!pages.contains(self.selection!) && !self.calls.contains(where: { $0.id == self.selection })) {
+                    self.selection = Self.overviewID
+                }
+            }
+        }
+    }
+
+    /// Disk work for `reload` — safe off the main actor.
+    nonisolated private static func loadCalls(from history: URL) -> [CallRecord] {
         let fm = FileManager.default
-        let folders = (try? fm.contentsOfDirectory(at: Prefs.historyFolder, includingPropertiesForKeys: nil,
+        let folders = (try? fm.contentsOfDirectory(at: history, includingPropertiesForKeys: nil,
                                                     options: [.skipsHiddenFiles])) ?? []
-        calls = folders.compactMap { folder -> CallRecord? in
+        return folders.compactMap { folder -> CallRecord? in
             let layout = Layout(name: folder.lastPathComponent, mediaFolder: folder)
             guard let meta = try? SessionMeta.load(from: layout) else { return nil }
             return CallRecord(id: layout.name, meta: meta, pieces: SegmentsFile.load(layout))
         }
         .sorted { $0.meta.started > $1.meta.started }
-        linkEvents()
-        people = People.load()
-        let pages = [Self.overviewID, Self.calendarID, Self.peopleID]
-        if selection == nil || (!pages.contains(selection!) && !calls.contains(where: { $0.id == selection })) {
-            selection = Self.overviewID
-        }
     }
 
     /// Names calls recorded before Calendar access (or before this version) after their events.
@@ -234,6 +462,8 @@ final class CallLibrary: ObservableObject {
             try call.meta.save(to: call.layout)
         } catch {
             Log.info("Saving \(id) after deleting its media failed: \(error.localizedDescription)")
+            onSaveFailure(tr("Не вдалося зберегти стан після видалення запису: \(error.localizedDescription)",
+                             "Couldn't save state after deleting the recording: \(error.localizedDescription)"))
         }
     }
 
@@ -243,6 +473,9 @@ final class CallLibrary: ObservableObject {
         let layout = calls[index].layout
         trashMedia(layout)
         trash(layout.history)
+        // Drop voice samples that pointed at this call (History is gone).
+        People.forget(call: id)
+        people = People.load()
         calls.remove(at: index)
         if selection == id {
             selection = Self.overviewID
@@ -368,6 +601,8 @@ final class CallLibrary: ObservableObject {
             }
         } catch {
             Log.info("Merging voices failed: \(error.localizedDescription)")
+            onSaveFailure(tr("Не вдалося об'єднати голоси: \(error.localizedDescription)",
+                             "Couldn't merge voices: \(error.localizedDescription)"))
             return
         }
         People.assign(call: id, label: speaker, print: nil, seconds: 0, name: "")
@@ -385,6 +620,8 @@ final class CallLibrary: ObservableObject {
             }
         } catch {
             Log.info("Saving \(call.id) failed: \(error.localizedDescription)")
+            onSaveFailure(tr("Не вдалося зберегти «\(call.id)»: \(error.localizedDescription)",
+                             "Couldn't save “\(call.id)”: \(error.localizedDescription)"))
         }
     }
 }

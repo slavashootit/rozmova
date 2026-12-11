@@ -58,6 +58,12 @@ conversation on your Mac. Recordings and transcripts never leave it.
 - **Delete the recording, keep the stats.** "Delete recording" moves video and audio to the Trash,
   while the transcript, stats and participants stay and still count in the overview. Separate
   tracks are cleaned up after 2 weeks (configurable).
+- **Bookmark important moments** while recording (⌃⌥M): highlighted in the transcript and flagged for the report.
+- **Export** Markdown, SRT, VTT or TXT from Actions.
+- **On-this-Mac report** (Apple Foundation Models, macOS 26+) — no keys, no internet — or a cloud provider you choose.
+- **Tasks to Reminders** from the report / transcript.
+- **Ask your calls** — retrieve passages, then answer with sources.
+- **First-run wizard** for permissions and a short dual-level check.
 
 <div align="center">
 
@@ -97,8 +103,10 @@ Written in Swift and SwiftUI. Menu-bar app with no Dock icon.
    ```bash
    xattr -dr com.apple.quarantine /Applications/Rozmova.app
    ```
-3. Allow **Microphone**, **Screen & System Audio Recording** (then restart the app),
-   **Notifications**, and optionally **Calendar**.
+3. Allow **Microphone**; for the other side without screen recording, allow **System Audio
+   Recording Only** (under Screen & System Audio Recording — macOS asks on the first audio-only
+   recording; restart after changing it). Full **Screen & System Audio Recording** is needed only
+   when you also record the screen. Also allow **Notifications**, and optionally **Calendar**.
 
 The first transcription downloads the speech model once, about 0.6 GB.
 
@@ -125,6 +133,10 @@ cd rozmova
 - Transcripts are cleaner with headphones than with speakers.
 
 **Tell people the call is being recorded.** In many countries the law requires it.
+
+## Contributing & docs
+
+[Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## License
 

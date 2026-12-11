@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import AVFoundation
 
 @MainActor
@@ -9,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let prompt = CallPrompt()
     private var session: RecordingSession?
     private var starting = false
+    /// Session whose `start()` is still running (folder already exists).
+    private var startingSession: RecordingSession?
     /// The call the "record?" prompt is about.
     private var pendingCall: CallApp?
     private var tick: Timer?
@@ -18,21 +21,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var processingCount = 0
     private let settings = SettingsWindowController()
     private let cabinet = CabinetWindowController()
+    private let firstRun = FirstRunWindowController()
+    // Certificates: "Rozmova Release" (the release workflow) and "Bufer Dev" (a release built by hand).
     private let updates = Updater(.init(repo: "slavashootit/rozmova", bundleID: "com.slava.rozmova",
-                                        assetSuffix: ".dmg", preferredIdentity: "Kadr Dev"))
+                                        assetSuffix: ".dmg",
+                                        releaseCertificates: ["3276e17fb5835a89604ebda595df58a57cc5d524",
+                                                              "818cb35a846204786d9a005e23b523e61bb96fc3"],
+                                        preferredIdentity: "Kadr Dev"))
+    private var updateErrorWatch: AnyCancellable?
     private var hotKey: HotKey?
+    private var markHotKey: HotKey?
+    private let markHUD = MarkHUD()
     /// Online meetings already announced, so each gets one reminder.
     private var remindedMeetings: Set<String> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Prefs.settleLanguageDefault()
+        DS.registerFonts()
+        // One dark look: alerts, the export panel and system controls follow the windows.
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         try? FileManager.default.createDirectory(at: Prefs.recordingsFolder, withIntermediateDirectories: true)
         setUpStatusItem()
         DockPresence.installMainMenu()
 
         notifier.setUp()
         notifier.onOpen = { [weak self] url in self?.open(url) }
+        cabinet.library.onToggleRecording = { [weak self] in self?.toggleRecording() }
+        cabinet.library.onOpenSettings = { [weak self] in self?.openSettings() }
         cabinet.library.onReprocess = { [weak self] layout in self?.enqueue(layout) }
+        cabinet.library.onSaveFailure = { [weak self] message in
+            self?.notifier.post(title: tr("Не збереглося", "Couldn't save"), body: message)
+        }
         Migration.run()
         prompt.onRecord = { [weak self] in self?.recordPendingCall() }
         prompt.onDismiss = { [weak self] in self?.pendingCall = nil }
@@ -41,6 +60,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         detector.onCallStarted = { [weak self] call in self?.callStarted(call) }
         detector.onCallEnded = { [weak self] call in self?.callEnded(call) }
         detector.start()
+
+        if FirstRunModel.shouldShow {
+            DispatchQueue.main.async { [weak self] in self?.firstRun.show() }
+        }
+        NotificationCenter.default.addObserver(forName: .rozmovaShowFirstRun, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.firstRun.show() }
+        }
 
         // Old technical files: now, then every 6 hours while the app sits in the menu bar.
         let days = Prefs.cleanupDays
@@ -96,6 +122,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                          "You have \(Updater.current). In the Rozmova menu choose “Update to \(release.version)”."),
                                 link: release.page)
         }
+        updates.onInstallFailed = { [weak self] release, reason in
+            self?.notifier.post(title: tr("Rozmova \(release.version) не встановилась", "Rozmova \(release.version) wasn't installed"),
+                                body: reason, link: release.page)
+        }
+        settings.model.retryUpdateCheck = { [weak self] in
+            guard let self else { return }
+            Task { await self.updates.check() }
+        }
+        updateErrorWatch = updates.$checkError.sink { [weak self] reason in
+            MainActor.assumeIsolated { self?.settings.model.updateError = reason }
+        }
         if Prefs.checkUpdates { Task { await updates.check() } }
         let updateTimer = Timer(timeInterval: 24 * 3600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -111,6 +148,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             prompt.show(call: pendingCall!, title: tr("Щотижневий синк команди", "Weekly team sync"))
         }
 
+        // A demo folder never asks for the microphone and opens its window at once.
+        if Prefs.isDemo {
+            cabinet.show()
+            return
+        }
         Task {
             let granted = await AVCaptureDevice.requestAccess(for: .audio)
             if !granted {
@@ -131,16 +173,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let session else { return .terminateNow }
+        let active = session ?? startingSession
+        guard active != nil || starting else { return .terminateNow }
         // Close the files properly, otherwise the last minutes of audio are lost.
+        // Cap wait so a hung ScreenCaptureKit stop cannot freeze Quit forever.
+        let toStop = session
+        let pending = startingSession
         self.session = nil
         Task {
-            await session.stop()
+            // If start() is still running, give it a short window to finish or fail.
+            if toStop == nil, starting {
+                let deadline = Date().addingTimeInterval(8)
+                while starting, Date() < deadline {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+            }
+            let session = toStop ?? self.session ?? pending ?? self.startingSession
+            self.session = nil
+            self.startingSession = nil
+            if let session {
+                let stopping = Task { _ = await session.stop() }
+                let finished = await Deadline.run(seconds: 8, stopping) != nil
+                if !finished {
+                    Log.info("session.stop timed out on quit")
+                }
+                // Half-made Call_… with no real audio: clean up. Never delete real recordings.
+                IncompleteRecording.discardIfEmpty(session.layout)
+            }
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
     }
 
+    /// Runs `work` and returns false if it does not finish within `seconds`.
     // MARK: - Calls
 
     private func callStarted(_ call: CallApp) {
@@ -192,25 +257,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         newSession.onSystemCaptureFailure = { [weak self] error in
+            if case ProcessTapError.waitingForPermission = error {
+                self?.notifier.post(title: tr("Дозволь запис системного звуку", "Allow system audio recording"),
+                                    body: error.localizedDescription)
+                return
+            }
+            if case ProcessTapError.otherSideSilent = error {
+                self?.notifier.post(title: tr("Не чути співрозмовника", "Can't hear the other side"),
+                                    body: error.localizedDescription)
+                return
+            }
             self?.notifier.post(title: tr("Звук співрозмовника більше не пишеться", "The other side's audio stopped recording"),
                                 body: tr("\(error.localizedDescription) Мікрофон пишеться далі.", "\(error.localizedDescription) The microphone is still recording."))
         }
+        newSession.onMicrophoneFailure = { [weak self] error in
+            self?.notifier.post(title: tr("Мікрофон більше не пишеться", "The microphone stopped recording"),
+                                body: tr("\(error.localizedDescription) Звук співрозмовника пишеться далі.",
+                                         "\(error.localizedDescription) The other side's audio is still recording."))
+        }
+        startingSession = newSession
         Task {
             do {
                 try await newSession.start()
+                startingSession = nil
                 session = newSession
+                applyHotKey()
                 Log.info("Recording: \(newSession.folder.path)")
             } catch {
+                startingSession = nil
+                IncompleteRecording.discardIfEmpty(newSession.layout)
                 try? FileManager.default.removeItem(at: newSession.folder)
-                showError(tr("Запис не почався", "Recording didn't start"), error, hint: tr("""
-                    Перевір дозволи в System Settings → Privacy & Security: «Microphone» і \
-                    «Screen & System Audio Recording» мають бути увімкнені для Rozmova. \
-                    Після зміни дозволу перезапусти програму.
-                    """, """
-                    Check System Settings → Privacy & Security: “Microphone” and \
-                    “Screen & System Audio Recording” must be on for Rozmova. \
-                    Restart the app after changing a permission.
-                    """))
+                let wantsScreen = screen ?? Prefs.recordScreen
+                let hint: String
+                if wantsScreen {
+                    hint = tr("""
+                        Перевір дозволи в System Settings → Privacy & Security: «Microphone» і \
+                        «Screen & System Audio Recording» мають бути увімкнені для Rozmova. \
+                        Після зміни дозволу перезапусти програму.
+                        """, """
+                        Check System Settings → Privacy & Security: “Microphone” and \
+                        “Screen & System Audio Recording” must be on for Rozmova. \
+                        Restart the app after changing a permission.
+                        """)
+                } else {
+                    hint = tr("""
+                        Перевір дозволи в System Settings → Privacy & Security: «Microphone» і \
+                        «Запис екрана й системного звуку» → розділ лише системного звуку \
+                        (System Audio Recording Only) для Rozmova. Після зміни дозволу перезапусти програму.
+                        """, """
+                        Check System Settings → Privacy & Security: “Microphone” and \
+                        Screen & System Audio Recording → System Audio Recording Only for Rozmova. \
+                        Restart the app after changing a permission.
+                        """)
+                }
+                showError(tr("Запис не почався", "Recording didn't start"), error, hint: hint)
             }
             starting = false
             updateStatus()
@@ -220,6 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func stopRecording() {
         guard let session else { return }
         self.session = nil
+        applyHotKey()
         updateStatus()
         Task {
             let meta = await session.stop()
@@ -237,6 +338,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   "Couldn't build the combined audio file; the separate tracks are in the hidden .raw folder.")
             }
             notifier.post(title: tr("Запис збережено", "Recording saved"), body: body, file: session.folder)
+            if let micFails = meta.micWriteFailures, TrackWriteHealth.isCompromised(failureCount: micFails) {
+                notifier.post(title: tr("Доріжка мікрофона пошкоджена", "Microphone track may be incomplete"),
+                              body: tr("Під час запису частина звуку з мікрофона не записалась (\(micFails)). Розшифровка твоєї сторони може бути дірявою.",
+                                       "Some microphone audio failed to write (\(micFails)). Your side of the transcript may have gaps."),
+                              file: session.folder)
+            }
+            if let sysFails = meta.systemWriteFailures, TrackWriteHealth.isCompromised(failureCount: sysFails) {
+                notifier.post(title: tr("Доріжка співрозмовника пошкоджена", "Other-side track may be incomplete"),
+                              body: tr("Під час запису частина звуку співрозмовника не записалась (\(sysFails)). Розшифровка може бути дірявою.",
+                                       "Some other-side audio failed to write (\(sysFails)). The transcript may have gaps."),
+                              file: session.folder)
+            }
+            if let error = session.metaSaveError {
+                notifier.post(title: tr("Не збереглися дані дзвінка", "Couldn't save call data"),
+                              body: error.localizedDescription, file: session.folder)
+            }
             enqueue(session.layout)
         }
     }
@@ -271,6 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     }
                 }
             } catch {
+                Log.info("Processing \(layout.name) failed: \(error.localizedDescription)")
                 notifier.post(title: tr("Обробка не вдалася", "Processing failed"),
                               body: "\(layout.name): \(error.localizedDescription)", file: layout.mediaFolder)
             }
@@ -286,8 +404,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func applyHotKey() {
         hotKey?.unregister()
         hotKey = nil
+        markHotKey?.unregister()
+        markHotKey = nil
         guard Prefs.hotKey else { return }
         hotKey = HotKey.record { [weak self] in self?.toggleRecording() }
+        // ⌃⌥M only while recording — do not grab it globally the rest of the time.
+        if session != nil {
+            markHotKey = HotKey.markMoment { [weak self] in self?.markMoment() }
+        }
     }
 
     private func toggleRecording() {
@@ -295,6 +419,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             stopRecording()
         } else {
             recordPendingCall()
+        }
+    }
+
+    private func markMoment() {
+        guard let session else { return }
+        let mark = session.markMoment()
+        // A repeat still gets the card, so the press never feels ignored.
+        markHUD.show(at: mark ?? session.lastBookmark ?? session.elapsed)
+        flashMenuBar()
+    }
+
+    /// Brief flash so the menu-bar icon confirms the bookmark without a notification.
+    private func flashMenuBar() {
+        guard let button = statusItem?.button else { return }
+        let previous = button.contentTintColor
+        button.contentTintColor = .systemYellow
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak button] in
+            button?.contentTintColor = previous
         }
     }
 
@@ -328,36 +470,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateStatus() {
+        if cabinet.library.recording != (session != nil) { cabinet.library.recording = session != nil }
         guard let button = statusItem?.button else { return }
         let symbol: String
-        let tint: NSColor?
         let title: String
         if let session {
             symbol = "recording"
-            tint = .systemRed
             title = " " + Timecode.short(session.elapsed)
         } else {
             symbol = processingCount > 0 ? "processing" : "idle"
-            tint = nil
             title = ""
         }
         // Called every second: touch the menu bar only when something changed.
-        // The timer gets its own white colour: with the red tint macOS drew it dark on the dark
-        // recording pill, unreadable until hovered. Monospaced digits keep it from jiggling.
+        // The timer takes the menu bar's own text colour, readable on a light and a dark bar.
+        // Monospaced digits keep it from jiggling.
         if button.attributedTitle.string != title {
             button.attributedTitle = NSAttributedString(string: title, attributes: [
-                .foregroundColor: NSColor.white,
+                .foregroundColor: NSColor.labelColor,
                 .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium),
             ])
         }
-        if button.contentTintColor != tint { button.contentTintColor = tint }
         if statusSymbol != symbol {
             statusSymbol = symbol
-            let image = symbol == "recording" ? StatusIcons.recordingRed
+            let image = symbol == "recording" ? StatusIcons.recording
                 : symbol == "processing" ? StatusIcons.processing : StatusIcons.idle
             image.accessibilityDescription = "Rozmova"
             button.image = image
             button.imagePosition = .imageLeading
+        }
+        // VoiceOver: speak the same status line the menu shows as the first item.
+        let spoken = statusLine()
+        if button.accessibilityLabel() != spoken {
+            button.setAccessibilityLabel(spoken)
         }
     }
 
@@ -376,17 +520,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        menu.addItem(.sectionHeader(title: tr("Розмова · запис дзвінків", "Rozmova · call recording")))
         menu.addItem(NSMenuItem(title: statusLine(), action: nil, keyEquivalent: ""))
         if let release = updates.available {
             let title: String
             switch updates.phase {
             case .installing(let text): title = text
-            case .failed(let text): title = tr("⬆︎ Оновити до \(release.version) (минулого разу: \(text))", "⬆︎ Update to \(release.version) (last time: \(text))")
             default: title = tr("⬆︎ Є оновлення — оновити до \(release.version)", "⬆︎ Update available: \(release.version)")
             }
             add(to: menu, title, #selector(openUpdate))
+            if case .failed(let reason) = updates.phase {
+                menu.addItem(NSMenuItem(title: reason, action: nil, keyEquivalent: ""))
+            }
+        } else if Prefs.checkUpdates, let reason = updates.checkError {
+            add(to: menu, tr("⚠︎ Не вдалося перевірити оновлення. Спробувати ще", "⚠︎ Update check failed. Try again"),
+                #selector(retryUpdateCheck))
+            menu.addItem(NSMenuItem(title: tr("Причина: \(reason)", "Reason: \(reason)"), action: nil, keyEquivalent: ""))
         }
-        if Prefs.engine == .groq, Groq.apiKey() == nil {
+        if Prefs.engine == .groq, !Groq.hasKey {
             add(to: menu, tr("⚠︎ Немає ключа Groq — відкрити налаштування", "⚠︎ No Groq key. Open Settings"), #selector(openSettings))
         }
         // The shortcut is shown next to what it does; it works system-wide through HotKey.
@@ -401,6 +552,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if Prefs.hotKey {
             record.keyEquivalent = "r"
             record.keyEquivalentModifierMask = [.control, .option]
+        }
+        if session != nil {
+            let mark = add(to: menu, tr("Позначити момент", "Mark this moment"), #selector(markMomentClicked))
+            if Prefs.hotKey {
+                mark.keyEquivalent = "m"
+                mark.keyEquivalentModifierMask = [.control, .option]
+            }
         }
         if let call = detector.current, session == nil {
             add(to: menu, tr("\(call.name) — не дзвінок, ігнорувати", "Ignore \(call.name): not a call"), #selector(ignoreClicked))
@@ -441,6 +599,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startRecording(call: detector.current, screen: true)
     }
 
+    @objc private func markMomentClicked() {
+        markMoment()
+    }
+
     @objc private func stopClicked() {
         stopRecording()
     }
@@ -466,6 +628,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openRecordings() {
         try? FileManager.default.createDirectory(at: Prefs.recordingsFolder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(Prefs.recordingsFolder)
+    }
+
+    /// From the menu, which closes on click: report how the new check went.
+    @objc private func retryUpdateCheck() {
+        Task {
+            await updates.check()
+            if let reason = updates.checkError {
+                notifier.post(title: tr("Не вдалося перевірити оновлення", "Couldn't check for updates"),
+                              body: tr("Причина: \(reason)", "Reason: \(reason)"))
+            } else if updates.available == nil {
+                notifier.post(title: tr("Оновлень немає", "No updates"),
+                              body: tr("У тебе найновіша версія, \(Updater.current).", "You have the latest version, \(Updater.current)."))
+            }
+        }
     }
 
     @objc private func openUpdate() {

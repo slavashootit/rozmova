@@ -3,7 +3,7 @@ import CoreAudio
 
 /// An app that holds the microphone. `bundleID` is the matched prefix for known apps, so helper
 /// processes (Chrome Helper, WebKit GPU) count as their browser.
-struct CallApp: Equatable {
+struct CallApp: Equatable, Sendable {
     let bundleID: String
     let name: String
     let known: Bool
@@ -25,14 +25,16 @@ final class CallDetector {
     private var timer: Timer?
     private var firstSeen: [String: Date] = [:]
     private var lastSeen = Date()
+    /// Avoid overlapping Core Audio polls if one takes longer than the interval.
+    private var polling = false
 
     func start() {
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.poll() }
+            MainActor.assumeIsolated { self?.schedulePoll() }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        poll()
+        schedulePoll()
     }
 
     /// Forget the current call without firing `onCallEnded` (used after "not a call").
@@ -41,10 +43,21 @@ final class CallDetector {
         firstSeen = [:]
     }
 
-    private func poll() {
-        let users = MicUsers.current()
-        let now = Date()
+    private func schedulePoll() {
+        guard !polling else { return }
+        polling = true
+        Task.detached(priority: .utility) { [weak self] in
+            let users = MicUsers.current()
+            let now = Date()
+            await MainActor.run { [weak self] in
+                self?.apply(users: users, now: now)
+                self?.polling = false
+            }
+        }
+    }
 
+    /// Same detection timing and behaviour as the old inline `poll()`, but with users fetched off-main.
+    private func apply(users: [CallApp], now: Date) {
         if let call = current {
             if users.contains(where: { $0.bundleID == call.bundleID }) {
                 lastSeen = now

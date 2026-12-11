@@ -17,6 +17,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # One permanent certificate for every release: without it each update looks like a new app to
+      # macOS, which then asks for the permissions again.
+      - name: Signing certificate
+        env:
+          ROZMOVA_SIGN_P12: ${{ secrets.ROZMOVA_SIGN_P12 }}
+          ROZMOVA_SIGN_PASSWORD: ${{ secrets.ROZMOVA_SIGN_PASSWORD }}
+        run: |
+          if [ -z "$ROZMOVA_SIGN_P12" ]; then
+            # A fork has no certificate and builds ad-hoc; here that would be a mistake.
+            if [ "$GITHUB_REPOSITORY" = "slavashootit/rozmova" ]; then
+              echo "::error::The signing secrets are missing"
+              exit 1
+            fi
+            echo "::warning::No signing certificate, signing ad-hoc"
+            exit 0
+          fi
+          ./scripts/import-signing.sh "$RUNNER_TEMP"
+          echo "ROZMOVA_SIGN_IDENTITY=Rozmova Release" >> "$GITHUB_ENV"
+
       - name: Build app and DMG
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -26,6 +45,7 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           ./scripts/package.sh "$VERSION"
+          if [ "$GITHUB_REPOSITORY" = "slavashootit/rozmova" ]; then ./scripts/check-release-signature.sh; fi
 
       - name: Upload DMG
         uses: actions/upload-artifact@v4

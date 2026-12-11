@@ -9,6 +9,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func setUp() {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
+        // A demo folder never asks for permissions.
+        guard !Prefs.isDemo else { return }
         Task {
             do {
                 _ = try await center.requestAuthorization(options: [.alert, .sound])

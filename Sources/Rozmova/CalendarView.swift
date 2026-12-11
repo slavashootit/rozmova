@@ -69,36 +69,34 @@ struct CalendarView: View {
         let grid = MonthGrid(month: library.month)
         let items = Self.items(grid: grid, calls: library.calls, events: events)
         let monthCalls = library.calls.filter { grid.contains($0.meta.started) }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header(grid, calls: monthCalls)
-                if !events.hasAccess {
-                    connect
-                }
-                VStack(spacing: 6) {
-                    HStack(spacing: 6) {
-                        ForEach(Self.weekdays, id: \.self) { name in
-                            Text(name)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity)
+        let planned = items.values.joined().filter { item in
+            if case .meeting(let event) = item { return grid.contains(event.start) && event.end > Date() }
+            return false
+        }.count
+        GeometryReader { box in
+            let wide = box.size.width >= 900
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    header(grid, calls: monthCalls, planned: planned)
+                    if !events.hasAccess {
+                        connect
+                    }
+                    let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 20))
+                        : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+                    layout {
+                        VStack(alignment: .leading, spacing: 10) {
+                            month(grid, items: items)
+                            legend
+                        }
+                        if let day = library.day {
+                            agenda(day, items: items[MonthGrid.calendar.startOfDay(for: day)] ?? Self.items(for: day, library: library, events: events))
+                                .frame(width: wide ? 290 : nil)
                         }
                     }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
-                        ForEach(grid.days, id: \.self) { day in
-                            DayCell(day: day,
-                                    inMonth: grid.contains(day),
-                                    selected: library.day.map { MonthGrid.calendar.isDate($0, inSameDayAs: day) } ?? false,
-                                    items: items[MonthGrid.calendar.startOfDay(for: day)] ?? [],
-                                    library: library)
-                        }
-                    }
                 }
-                if let day = library.day {
-                    agenda(day, items: items[MonthGrid.calendar.startOfDay(for: day)] ?? Self.items(for: day, library: library, events: events))
-                }
+                .padding(.horizontal, wide ? 32 : 24)
+                .padding(.vertical, 28)
             }
-            .padding(24)
         }
         // Access may have been switched on in System Settings meanwhile.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -106,27 +104,70 @@ struct CalendarView: View {
         }
     }
 
-    private func header(_ grid: MonthGrid, calls: [CallRecord]) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(grid.title).font(.largeTitle.bold())
-            if !calls.isEmpty {
-                let hours = calls.reduce(0) { $0 + $1.meta.duration } / 3600
-                Text(tr("Дзвінків: \(calls.count) · \(String(format: "%.1f", hours)) год",
-                        "Calls: \(calls.count) · \(String(format: "%.1f", hours)) h"))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
+    private func month(_ grid: MonthGrid, items: [Date: [DayItem]]) -> some View {
+        VStack(spacing: 6) {
             HStack(spacing: 6) {
+                ForEach(Self.weekdays, id: \.self) { name in
+                    Text(name)
+                        .font(DS.font(12))
+                        .foregroundStyle(DS.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 8)
+                }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+                ForEach(grid.days, id: \.self) { day in
+                    DayCell(day: day,
+                            inMonth: grid.contains(day),
+                            selected: library.day.map { MonthGrid.calendar.isDate($0, inSameDayAs: day) } ?? false,
+                            items: items[MonthGrid.calendar.startOfDay(for: day)] ?? [],
+                            library: library)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var legend: some View {
+        HStack(spacing: 16) {
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 3).fill(DS.accent.opacity(0.3)).frame(width: 14, height: 10)
+                Text(tr("записаний дзвінок", "recorded call"))
+            }
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 3)
+                    .strokeBorder(DS.accent, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                    .frame(width: 14, height: 10)
+                Text(tr("подія з календаря", "calendar event"))
+            }
+        }
+        .font(DS.font(12))
+        .foregroundStyle(DS.secondary)
+    }
+
+    private func header(_ grid: MonthGrid, calls: [CallRecord], planned: Int) -> some View {
+        var parts: [String] = []
+        if !calls.isEmpty {
+            parts.append(Format.calls(calls.count))
+            parts.append(Format.minutes(calls.reduce(0) { $0 + $1.meta.duration }))
+        }
+        if planned > 0 { parts.append(tr("заплановано: \(planned)", "\(planned) planned")) }
+        return HStack(alignment: .bottom, spacing: 12) {
+            PageTitle(title: grid.title, note: parts.isEmpty ? nil : parts.joined(separator: " · "))
+            Spacer()
+            HStack(spacing: 8) {
                 Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                     .help(tr("Попередній місяць", "Previous month"))
+                    .accessibilityLabel(tr("Попередній місяць", "Previous month"))
                 Button(tr("Сьогодні", "Today")) {
                     library.month = Date()
                     library.day = Date()
                 }
                 Button { shift(1) } label: { Image(systemName: "chevron.right") }
                     .help(tr("Наступний місяць", "Next month"))
+                    .accessibilityLabel(tr("Наступний місяць", "Next month"))
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.ds)
         }
     }
 
@@ -140,7 +181,7 @@ struct CalendarView: View {
         Card(tr("Зустрічі з Календаря macOS", "Meetings from macOS Calendar"), subtitle: nil) {
             Text(tr("Підключи Календар, і зустрічі з'являться поруч із дзвінками, а записи отримають назви подій замість «Дзвінок у Zoom». Rozmova лише читає календар і нічого в ньому не змінює.",
                     "Connect Calendar to see meetings next to your calls and name recordings after events instead of “Call in Zoom”. Rozmova only reads the calendar and never changes it."))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button(events.canAsk ? tr("Підключити Календар", "Connect Calendar") : tr("Відкрити налаштування приватності", "Open Privacy Settings")) {
                 if events.canAsk {
@@ -152,78 +193,100 @@ struct CalendarView: View {
                     events.openPrivacySettings()
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.dsPrimary)
         }
     }
 
     private func agenda(_ day: Date, items: [DayItem]) -> some View {
-        Card(Format.day(day).capitalizedFirst, subtitle: nil) {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                if MonthGrid.calendar.isDateInToday(day) {
+                    Text(tr("Сьогодні", "Today")).font(DS.font(12)).foregroundStyle(DS.secondary)
+                }
+                Text(Self.dayHeading(day)).font(DS.title(16)).accessibilityAddTraits(.isHeader)
+            }
             if items.isEmpty {
-                Text(tr("У цей день нічого немає.", "Nothing on this day.")).foregroundStyle(.secondary)
+                Text(tr("У цей день нічого немає.", "Nothing on this day.")).font(DS.font(13)).foregroundStyle(DS.secondary)
             }
             ForEach(items) { item in
                 switch item {
-                case .call(let call):
-                    Button {
-                        library.selection = call.id
-                    } label: {
-                        HStack(spacing: 12) {
-                            AppBadge(app: call.meta.app, size: 32)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(call.title).fontWeight(.medium).lineLimit(1)
-                                Text(Self.details(call))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                case .meeting(let event):
-                    HStack(spacing: 12) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Color(nsColor: event.color))
-                            .frame(width: 4, height: 32)
-                            .padding(.horizontal, 14)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 5) {
-                                if event.isOnline {
-                                    Image(systemName: "video.fill").font(.caption).foregroundStyle(.secondary)
-                                }
-                                Text(Labels.eventTitle(event.title)).lineLimit(1)
-                            }
-                            Text(Format.timeRange(event.start, event.end.timeIntervalSince(event.start)) + " · " + event.calendar)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        // Offline events are just shown: there was nothing to record.
-                        if let link = event.onlineLink {
-                            if event.end < Date() {
-                                Text(tr("не записано", "not recorded")).font(.caption).foregroundStyle(.secondary)
-                            } else {
-                                Button(tr("Приєднатися", "Join")) { NSWorkspace.shared.open(link) }
-                                    .controlSize(.small)
-                            }
-                        }
-                    }
+                case .call(let call): callCard(call)
+                case .meeting(let event): meetingCard(event)
                 }
             }
         }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private func callCard(_ call: CallRecord) -> some View {
+        Button { library.selection = call.id } label: {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 2).fill(DS.accent).frame(width: 4)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(call.title).font(DS.font(14, .semibold)).multilineTextAlignment(.leading)
+                    Text("\(Format.timeRange(call.meta.started, call.meta.duration)) · \(Format.minutes(call.meta.duration))")
+                        .font(DS.mono()).foregroundStyle(DS.secondary)
+                    if !call.speakers.isEmpty {
+                        HStack(spacing: 4) {
+                            ForEach(call.speakers.prefix(6), id: \.self) { speaker in
+                                Avatar(name: call.name(of: speaker), color: call.color(of: speaker), size: 24)
+                            }
+                        }
+                        .accessibilityLabel(call.speakers.map { call.name(of: $0) }.joined(separator: ", "))
+                    }
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").foregroundStyle(DS.tertiary).accessibilityHidden(true)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(DS.active))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func meetingCard(_ event: CalEvent) -> some View {
+        let past = event.end < Date()
+        return HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 2).fill(Color(nsColor: event.color)).frame(width: 4)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Labels.eventTitle(event.title)).font(DS.font(14, .semibold))
+                Text(Format.timeRange(event.start, event.end.timeIntervalSince(event.start)) + " · " + event.calendar)
+                    .font(DS.mono()).foregroundStyle(DS.secondary)
+                // Offline events are just shown: there was nothing to record.
+                if let link = event.onlineLink {
+                    if past {
+                        Text(tr("не записано", "not recorded")).font(DS.font(12)).foregroundStyle(DS.tertiary)
+                    } else {
+                        Text(Prefs.autoMode == .auto
+                                ? tr("Запис почнеться сам, коли приєднаєшся", "Recording starts by itself when you join")
+                                : Prefs.autoMode == .ask
+                                    ? tr("Коли приєднаєшся, Rozmova запропонує запис", "Rozmova will offer to record when you join")
+                                    : tr("Автозапис вимкнено", "Auto-recording is off"))
+                            .font(DS.font(12)).foregroundStyle(DS.secondary)
+                        Button(tr("Приєднатися", "Join")) { NSWorkspace.shared.open(link) }
+                            .buttonStyle(.dsPrimary)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(12)
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(DS.borderStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+    }
+
+    private static func dayHeading(_ day: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = L10n.locale
+        formatter.dateFormat = tr("EEEE, d MMMM", "EEEE, MMMM d")
+        return formatter.string(from: day).capitalizedFirst
     }
 
     // MARK: - Data
-
-    /// "15:02 – 15:54 · 52 хв · Робота"
-    private static func details(_ call: CallRecord) -> String {
-        var parts = [Format.timeRange(call.meta.started, call.meta.duration), Format.minutes(call.meta.duration)]
-        if let calendar = call.meta.event?.calendar {
-            parts.append(calendar)
-        }
-        return parts.joined(separator: " · ")
-    }
 
     /// Calls and unrecorded meetings of the visible weeks, by day.
     @MainActor
@@ -259,75 +322,66 @@ private struct DayCell: View {
     let items: [DayItem]
     @ObservedObject var library: CallLibrary
 
-    private static let limit = 3
+    private static let limit = 2
 
     var body: some View {
         let isToday = MonthGrid.calendar.isDateInToday(day)
-        VStack(alignment: .leading, spacing: 3) {
-            Text("\(MonthGrid.calendar.component(.day, from: day))")
-                .font(.callout.weight(isToday ? .bold : .regular))
-                .monospacedDigit()
-                .foregroundStyle(isToday ? Color.white : (inMonth ? Color.primary : Color.secondary))
-                .frame(width: 24, height: 24)
-                .background(Circle().fill(isToday ? Color.accentColor : Color.clear))
+        VStack(alignment: .leading, spacing: 4) {
+            Button { library.day = day } label: {
+                Text("\(MonthGrid.calendar.component(.day, from: day))")
+                    .font(DS.mono(12, medium: isToday))
+                    .foregroundStyle(isToday ? DS.onAccent : (inMonth ? DS.text : DS.tertiary.opacity(0.7)))
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(isToday ? DS.accent : Color.clear))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Format.day(day))
+            .accessibilityAddTraits(selected ? .isSelected : [])
             ForEach(items.prefix(Self.limit)) { item in
                 line(item)
             }
             if items.count > Self.limit {
                 Text(tr("ще \(items.count - Self.limit)", "\(items.count - Self.limit) more"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(DS.font(12))
+                    .foregroundStyle(DS.secondary)
                     .padding(.leading, 4)
             }
             Spacer(minLength: 0)
         }
         .padding(6)
         .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 10)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(inMonth ? 1 : 0.45)))
-        .overlay(RoundedRectangle(cornerRadius: 10)
-            .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.07), lineWidth: selected ? 2 : 1))
+        .card(radius: 12, fill: inMonth ? DS.card : .clear, border: selected ? DS.accent : DS.border)
         .contentShape(Rectangle())
         .onTapGesture { library.day = day }
+    }
+
+    /// Time over title: a narrow cell still shows two lines of the name.
+    private func chip(time: String, title: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(time).font(DS.mono()).foregroundStyle(DS.secondary)
+            Text(title).font(DS.font(12)).lineLimit(items.count > 1 ? 1 : 3).multilineTextAlignment(.leading)
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 3)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
     private func line(_ item: DayItem) -> some View {
         switch item {
         case .call(let call):
-            let color = AppStyle.color(call.meta.app)
-            Button {
-                library.selection = call.id
-            } label: {
-                HStack(spacing: 4) {
-                    Circle().fill(color).frame(width: 6, height: 6)
-                    Text(Self.time(call.meta.started)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                    Text(call.title).font(.caption).lineLimit(1)
-                }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 5).fill(color.opacity(0.16)))
-                .contentShape(Rectangle())
+            Button { library.selection = call.id } label: {
+                chip(time: Self.time(call.meta.started), title: call.title)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(DS.accent.opacity(0.18)))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("\(call.title), \(Format.timeRange(call.meta.started, call.meta.duration))")
         case .meeting(let event):
-            HStack(spacing: 4) {
-                if event.isOnline {
-                    Image(systemName: "video.fill")
-                        .font(.system(size: 7))
-                        .foregroundStyle(Color(nsColor: event.color))
-                        .frame(width: 8)
-                } else {
-                    Circle().strokeBorder(Color(nsColor: event.color), lineWidth: 1.5).frame(width: 6, height: 6)
-                }
-                Text(Self.time(event.start)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                Text(Labels.eventTitle(event.title)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-            .help("\(Labels.eventTitle(event.title)), \(event.calendar)" + (event.isOnline ? tr(", онлайн", ", online") : ""))
+            chip(time: Self.time(event.start), title: Labels.eventTitle(event.title))
+                .overlay(RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color(nsColor: event.color).opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                .help("\(Labels.eventTitle(event.title)), \(event.calendar)" + (event.isOnline ? tr(", онлайн", ", online") : ""))
         }
     }
 

@@ -9,19 +9,20 @@ if [ -z "$VERSION" ]; then
     VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)"
 fi
 
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/Rozmova"
+swift build -c release --product Rozmova
+BIN="$(swift build -c release --product Rozmova --show-bin-path)/Rozmova"
 
 APP=build/Rozmova.app
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Rozmova"
 cp Info.plist "$APP/Contents/Info.plist"
-cp -R Resources/en.lproj Resources/uk.lproj "$APP/Contents/Resources/"
+cp -R Resources/en.lproj Resources/uk.lproj Resources/mark.wav Resources/Fonts "$APP/Contents/Resources/"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 ./scripts/make-icon.sh "$APP/Contents/Resources/AppIcon.icns"
 
-# Ad-hoc unless an identity is given; a Developer ID would also need notarization.
+# Ad-hoc unless an identity is given; a Developer ID would also need notarization. The in-app
+# updater refuses ad-hoc builds: for a release made by hand, set ROZMOVA_SIGN_IDENTITY.
 codesign --force --sign "${ROZMOVA_SIGN_IDENTITY:--}" "$APP"
 
 # The disk image: the app and a shortcut to Applications to drag it onto.

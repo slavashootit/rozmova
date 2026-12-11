@@ -22,15 +22,23 @@ final class RecordingSession {
     /// Stop by itself when the detected call ends.
     let autoStop: Bool
     var onSystemCaptureFailure: ((Error) -> Void)?
+    /// Mid-call mic device switch that could not be restarted (AirPods etc.).
+    var onMicrophoneFailure: ((Error) -> Void)?
     private(set) var meta: SessionMeta
     private var origin = CACurrentMediaTime()
     private var mic: MicRecorder?
     private var system: SystemCapture?
+    /// Process-tap capture when available (macOS 14.2+, audio-only). Held as AnyObject for older OS.
+    private var processTap: AnyObject?
     private var writers: [TrackWriter] = []
+    /// Set when a meta.json write fails; AppDelegate surfaces it once.
+    private(set) var metaSaveError: Error?
+
+    var lastBookmark: Double? { meta.bookmarks?.last }
 
     var elapsed: Double { CACurrentMediaTime() - origin }
 
-    /// The call app, for recording its window.
+    /// The call app, for recording its window / scoping the process tap.
     private let appBundleID: String?
 
     init(app: String, bundleID: String? = nil, title: String?, screen: Bool, autoStop: Bool) throws {
@@ -49,22 +57,74 @@ final class RecordingSession {
         let systemWriter = try TrackWriter(url: layout.system, origin: origin)
         writers = [micWriter, systemWriter]
 
-        let system = SystemCapture(audio: systemWriter, screen: meta.hasScreen ? layout : nil, origin: origin,
-                                   source: Prefs.captureSource, appBundleID: appBundleID)
-        system.onFailure = { [weak self] error in
-            Task { @MainActor in self?.onSystemCaptureFailure?(error) }
-        }
-        try await system.start()
-        self.system = system
+        if !meta.hasScreen, #available(macOS 14.2, *), ProcessTapCapture.isAvailable {
+            let tap = ProcessTapCapture(audio: systemWriter, origin: origin, bundlePrefix: appBundleID)
+            tap.onFailure = { [weak self] error in
+                Task { @MainActor in self?.onSystemCaptureFailure?(error) }
+            }
+            tap.onPathChange = { [weak self] path in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.meta.systemAudioCapture = path.rawValue
+                    try? self.meta.save(to: self.layout)
+                }
+            }
+            // Mic first so the silence fallback can see speech on our side.
+            let mic = MicRecorder(writer: micWriter)
+            mic.onRestartFailure = { [weak self] error in
+                Task { @MainActor in self?.onMicrophoneFailure?(error) }
+            }
+            do {
+                try mic.start()
+            } catch {
+                throw error
+            }
+            self.mic = mic
+            let peakBox = mic.peakBox
+            tap.micPeakProvider = { peakBox.current() }
+            self.processTap = tap
+            // The first time, macOS asks for permission and the tap does not return until the
+            // person answers. The recording must not wait: it has to be stoppable meanwhile.
+            let starting = Task { try await tap.start() }
+            switch await Deadline.run(seconds: 3, starting) {
+            case .success:
+                break
+            case .failure(let error):
+                mic.stop()
+                self.mic = nil
+                self.processTap = nil
+                throw error
+            case nil:
+                onSystemCaptureFailure?(ProcessTapError.waitingForPermission)
+                Task { @MainActor [weak self] in
+                    if case .failure(let error) = await starting.result {
+                        self?.onSystemCaptureFailure?(error)
+                    }
+                }
+            }
+            meta.systemAudioCapture = tap.currentPath.rawValue
+        } else {
+            let system = SystemCapture(audio: systemWriter, screen: meta.hasScreen ? layout : nil, origin: origin,
+                                       source: Prefs.captureSource, appBundleID: appBundleID)
+            system.onFailure = { [weak self] error in
+                Task { @MainActor in self?.onSystemCaptureFailure?(error) }
+            }
+            try await system.start()
+            self.system = system
+            meta.systemAudioCapture = SystemAudioCapturePath.screenCaptureKit.rawValue
 
-        let mic = MicRecorder(writer: micWriter)
-        do {
-            try mic.start()
-        } catch {
-            await system.stop()
-            throw error
+            let mic = MicRecorder(writer: micWriter)
+            mic.onRestartFailure = { [weak self] error in
+                Task { @MainActor in self?.onMicrophoneFailure?(error) }
+            }
+            do {
+                try mic.start()
+            } catch {
+                await system.stop()
+                throw error
+            }
+            self.mic = mic
         }
-        self.mic = mic
         try meta.save(to: layout)
     }
 
@@ -73,15 +133,51 @@ final class RecordingSession {
         mic?.stop()
         mic = nil
         await system?.stop()
+        if #available(macOS 14.2, *), let tap = processTap as? ProcessTapCapture {
+            meta.systemAudioCapture = tap.currentPath.rawValue
+            await tap.stop()
+        }
+        // Snapshot failures before close clears the writers' usefulness for UI.
+        if writers.count >= 2 {
+            let micSnap = writers[0].snapshot()
+            let sysSnap = writers[1].snapshot()
+            if TrackWriteHealth.isCompromised(failureCount: micSnap.failures) {
+                meta.micWriteFailures = micSnap.failures
+            }
+            if TrackWriteHealth.isCompromised(failureCount: sysSnap.failures) {
+                meta.systemWriteFailures = sysSnap.failures
+            }
+        }
         writers.forEach { $0.close() }
+        writers = []
         meta.duration = elapsed
         system = nil
+        processTap = nil
         do {
             try meta.save(to: layout)
         } catch {
             Log.info("meta.json save failed: \(error.localizedDescription)")
+            metaSaveError = error
         }
         return meta
+    }
+
+    /// Bookmark the current moment (seconds from session start). Returns the time, or nil when
+    /// it is a repeat of the last mark (a second press, or the shortcut firing twice).
+    @discardableResult
+    func markMoment() -> Double? {
+        var marks = meta.bookmarks ?? []
+        let now = elapsed
+        guard Bookmarks.isNew(now, after: marks.last) else { return nil }
+        marks.append(now)
+        meta.bookmarks = marks
+        do {
+            try meta.save(to: layout)
+        } catch {
+            Log.info("Bookmark meta save failed: \(error.localizedDescription)")
+            metaSaveError = error
+        }
+        return now
     }
 
     /// <recordings>/Call_2026-10-11_21-15, with _2, _3... if that minute is taken anywhere.

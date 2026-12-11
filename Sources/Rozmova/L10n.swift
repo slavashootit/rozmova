@@ -13,8 +13,11 @@ enum L10n {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "uiLanguage") }
     }
 
+    /// Snapshot harness only. When set, `tr()` follows this and UserDefaults is left alone.
+    static var previewLanguage: Choice?
+
     static var isEnglish: Bool {
-        switch choice {
+        switch previewLanguage ?? choice {
         case .uk: return false
         case .en: return true
         case .system:

@@ -8,15 +8,18 @@ enum Claude {
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     static let defaultModel = "claude-opus-5-5"
 
-    static func userMessage(transcript: String, participants: String) -> String {
-        tr("""
+    static func userMessage(transcript: String, participants: String, importantMoments: String = "") -> String {
+        // Head + optional moments + tail: with empty moments the text matches the pre-bookmark
+        // prompt (blank line before «Напиши звіт…» / “Write the report…”).
+        // Head ends with a newline after </transcript>; tail starts with another → blank line
+        // before «Напиши звіт…» when moments are empty (byte-identical to the pre-bookmark prompt).
+        let head = tr("""
         Учасники: \(participants)
 
         <transcript>
         \(transcript)
         </transcript>
 
-        Напиши звіт про цей дзвінок за правилами.
         """, """
         Participants: \(participants)
 
@@ -24,21 +27,42 @@ enum Claude {
         \(transcript)
         </transcript>
 
+        """)
+        let tail = tr("""
+
+        Напиши звіт про цей дзвінок за правилами.
+        """, """
+
         Write the report on this call following the rules. Write it in English.
         """)
+        if importantMoments.isEmpty {
+            return head + tail
+        }
+        return head + importantMoments + tail
+    }
+
+    /// Lightweight completion with a custom system prompt (e.g. JSON task extraction).
+    static func complete(user: String, system: String, model: String, maxTokens: Int = 4096) async throws -> AIReport {
+        try await analyze(user: user, model: model, system: system, maxTokens: maxTokens, useReportDefaults: false)
     }
 
     static func analyze(user: String, model: String) async throws -> AIReport {
+        try await analyze(user: user, model: model, system: tr(systemPrompt, englishSystemPrompt),
+                          maxTokens: 64000, useReportDefaults: true)
+    }
+
+    private static func analyze(user: String, model: String, system: String,
+                                maxTokens: Int, useReportDefaults: Bool) async throws -> AIReport {
         guard let key = AIProvider.anthropic.apiKey() else { throw ClaudeError.noKey }
         var body: [String: Any] = [
             "model": model,
-            "max_tokens": 64000,
+            "max_tokens": maxTokens,
             "stream": true,
-            "system": tr(systemPrompt, englishSystemPrompt),
+            "system": system,
             "messages": [["role": "user", "content": user]],
         ]
         // A model typed in by hand may reject these, so they go with the default one only.
-        let isDefault = model == defaultModel
+        let isDefault = useReportDefaults && model == defaultModel
         if isDefault {
             body["output_config"] = ["effort": "high"]
             // A policy decline on one model is retried on another inside the same call.
@@ -272,9 +296,19 @@ final class Analyst: ObservableObject {
             // Taken once: the settings may change while the report is being written.
             let provider = AIProvider.current
             let model = provider.model
+            let turns = Transcriber.merge(SegmentsFile.load(layout))
+            let moments = Bookmarks.passages(
+                bookmarks: meta?.bookmarks ?? [],
+                turns: turns,
+                nameOf: { label in
+                    let custom = meta?.speakerNames?[label] ?? ""
+                    return Labels.speaker(custom.isEmpty ? label : custom)
+                }
+            )
             let report = try await provider.analyze(transcript: transcript,
                                                     participants: Self.participants(meta, layout: layout),
-                                                    model: model)
+                                                    model: model,
+                                                    importantMoments: Bookmarks.promptBlock(passages: moments))
             let formatter = DateFormatter()
             formatter.dateFormat = "yyyy-MM-dd HH:mm"
             var details = ["\(report.model)", formatter.string(from: Date())]
