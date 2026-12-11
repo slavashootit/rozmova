@@ -26,7 +26,7 @@ enum DS {
     /// Headings and big numbers: Geologica when it is bundled, Onest otherwise.
     static func title(_ size: CGFloat) -> Font {
         hasGeologica
-            ? .custom("Geologica", fixedSize: size).weight(.semibold)
+            ? .custom("Geologica-Thin_SemiBold", fixedSize: size)
             : .custom("Onest-Regular_SemiBold", fixedSize: size)
     }
 
