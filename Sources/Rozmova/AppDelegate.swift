@@ -482,11 +482,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             title = ""
         }
         // Called every second: touch the menu bar only when something changed.
-        // The timer gets its own white colour: with the red tint macOS drew it dark on the dark
-        // recording pill, unreadable until hovered. Monospaced digits keep it from jiggling.
+        // The timer takes the menu bar's own text colour, readable on a light and a dark bar.
+        // Monospaced digits keep it from jiggling.
         if button.attributedTitle.string != title {
             button.attributedTitle = NSAttributedString(string: title, attributes: [
-                .foregroundColor: NSColor.white,
+                .foregroundColor: NSColor.labelColor,
                 .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium),
             ])
         }
