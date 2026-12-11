@@ -47,6 +47,7 @@ public enum LogicSuite {
         check("l10n.trSource", l10nTrSource)
         check("misc.updater", miscUpdater)
         check("misc.updaterSignature", updaterSignature)
+        check("misc.updaterReasons", updaterReasons)
         check("misc.calendar", miscCalendar)
         check("misc.knownApps", miscKnownApps)
         check("transcribe.emptyTrack", transcribeEmptyTrack)
@@ -481,6 +482,17 @@ public enum LogicSuite {
         var refused = false
         do { try Updater.requireReleaseSignature(app, config: config) } catch { refused = true }
         try expect(refused, "an ad-hoc app passed the release signature check")
+    }
+
+    /// Every failed check says why, with the status code where there is one.
+    private static func updaterReasons() throws {
+        let limited = Updater.reason(status: 403, rateLimitLeft: "0")
+        try expect(limited != Updater.reason(status: 403, rateLimitLeft: "12"), "rate limit has its own text")
+        for status in [404, 503, 418] {
+            try expect(Updater.reason(status: status, rateLimitLeft: nil).contains("\(status)"), "status \(status)")
+        }
+        try expect(Updater.reason(for: URLError(.notConnectedToInternet)) != Updater.reason(for: URLError(.timedOut)),
+                   "offline and timeout differ")
     }
 
     private static func miscCalendar() throws {

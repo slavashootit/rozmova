@@ -7,6 +7,7 @@ Dates are taken from the tagged commits.
 
 - Updates are installed only when the release is signed with the author's certificate; ad-hoc, unsigned,
   foreign or changed files are refused and removed
+- A failed update check is no longer silent: the menu and Settings say why and offer to try again
 - Updates no longer make macOS ask again for permissions or the keychain password: releases are signed
   with one permanent certificate, and API keys are kept through `/usr/bin/security`. Keys saved by
   0.15.0 are copied over after one last permission

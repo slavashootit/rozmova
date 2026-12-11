@@ -36,6 +36,9 @@ final class SettingsModel: ObservableObject {
     }
     @Published var remindMeetings = true { didSet { if !loading { Prefs.remindMeetings = remindMeetings } } }
     @Published var checkUpdates = true { didSet { if !loading { Prefs.checkUpdates = checkUpdates } } }
+    /// Why the last update check failed; nil when it worked.
+    @Published var updateError: String?
+    var retryUpdateCheck: (() -> Void)?
     @Published var cleanupDays = 14 {
         didSet {
             guard !loading else { return }
@@ -478,6 +481,19 @@ private struct GeneralSettings: View {
                       "Shortcuts: \(HotKey.recordShortcut) record, \(HotKey.markShortcut) mark a moment (while recording)"),
                    isOn: $model.hotKey)
             Switch(tr("Перевіряти оновлення на GitHub", "Check GitHub for updates"), isOn: $model.checkUpdates)
+            if model.checkUpdates, let reason = model.updateError {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(DS.warning)
+                        .accessibilityHidden(true)
+                    Text(tr("Не вдалося перевірити оновлення: \(reason)", "Couldn't check for updates: \(reason)"))
+                        .font(DS.font(12))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button(tr("Перевірити ще раз", "Check again")) { model.retryUpdateCheck?() }
+                        .smallButton()
+                }
+            }
         }
         Block(tr("Початок роботи", "Getting started")) {
             Button(tr("Пройти налаштування знову…", "Run setup again…")) {

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import AVFoundation
 
 @MainActor
@@ -27,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                         releaseCertificates: ["3276e17fb5835a89604ebda595df58a57cc5d524",
                                                               "818cb35a846204786d9a005e23b523e61bb96fc3"],
                                         preferredIdentity: "Kadr Dev"))
+    private var updateErrorWatch: AnyCancellable?
     private var hotKey: HotKey?
     private var markHotKey: HotKey?
     private let markHUD = MarkHUD()
@@ -123,6 +125,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updates.onInstallFailed = { [weak self] release, reason in
             self?.notifier.post(title: tr("Rozmova \(release.version) не встановилась", "Rozmova \(release.version) wasn't installed"),
                                 body: reason, link: release.page)
+        }
+        settings.model.retryUpdateCheck = { [weak self] in
+            guard let self else { return }
+            Task { await self.updates.check() }
+        }
+        updateErrorWatch = updates.$checkError.sink { [weak self] reason in
+            MainActor.assumeIsolated { self?.settings.model.updateError = reason }
         }
         if Prefs.checkUpdates { Task { await updates.check() } }
         let updateTimer = Timer(timeInterval: 24 * 3600, repeats: true) { [weak self] _ in
@@ -523,6 +532,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if case .failed(let reason) = updates.phase {
                 menu.addItem(NSMenuItem(title: reason, action: nil, keyEquivalent: ""))
             }
+        } else if Prefs.checkUpdates, let reason = updates.checkError {
+            add(to: menu, tr("⚠︎ Не вдалося перевірити оновлення. Спробувати ще", "⚠︎ Update check failed. Try again"),
+                #selector(retryUpdateCheck))
+            menu.addItem(NSMenuItem(title: tr("Причина: \(reason)", "Reason: \(reason)"), action: nil, keyEquivalent: ""))
         }
         if Prefs.engine == .groq, !Groq.hasKey {
             add(to: menu, tr("⚠︎ Немає ключа Groq — відкрити налаштування", "⚠︎ No Groq key. Open Settings"), #selector(openSettings))
@@ -615,6 +628,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openRecordings() {
         try? FileManager.default.createDirectory(at: Prefs.recordingsFolder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(Prefs.recordingsFolder)
+    }
+
+    /// From the menu, which closes on click: report how the new check went.
+    @objc private func retryUpdateCheck() {
+        Task {
+            await updates.check()
+            if let reason = updates.checkError {
+                notifier.post(title: tr("Не вдалося перевірити оновлення", "Couldn't check for updates"),
+                              body: tr("Причина: \(reason)", "Reason: \(reason)"))
+            } else if updates.available == nil {
+                notifier.post(title: tr("Оновлень немає", "No updates"),
+                              body: tr("У тебе найновіша версія, \(Updater.current).", "You have the latest version, \(Updater.current)."))
+            }
+        }
     }
 
     @objc private func openUpdate() {
