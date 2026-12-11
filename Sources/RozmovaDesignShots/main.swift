@@ -10,6 +10,12 @@ enum RozmovaDesignShotsMain {
             relaunchIsolated()
         }
         let args = Array(CommandLine.arguments.dropFirst())
+        if args.first == "--demo" {
+            let code: Int32 = MainActor.assumeIsolated {
+                do { try DesignShots.writeDemo(); return 0 } catch { fputs("\(error)\n", stderr); return 1 }
+            }
+            exit(code)
+        }
         guard let outFlag = args.firstIndex(of: "--out"), outFlag + 1 < args.count else {
             fputs("usage: RozmovaDesignShots --out <folder> [--only <name-fragment>]\n", stderr)
             exit(2)

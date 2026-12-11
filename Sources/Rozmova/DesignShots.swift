@@ -8,6 +8,22 @@ import SwiftUI
 /// `AIProvider.previewReady` answers the privacy line.
 @MainActor
 public enum DesignShots {
+    /// The invented library as files on disk, for a test copy of the app run with `ROZMOVA_HOME`.
+    public static func writeDemo() throws {
+        guard let home = ProcessInfo.processInfo.environment["ROZMOVA_HOME"],
+              !home.contains("/Library/Application Support") else {
+            throw ShotError("Refusing to write demo data without an isolated ROZMOVA_HOME")
+        }
+        let fixture = Fixture.make(english: false)
+        for call in fixture.calls {
+            try call.meta.save(to: call.layout)
+            try SegmentsFile.save(call.pieces, to: call.layout)
+        }
+        let people = Prefs.appFolder.appendingPathComponent("People", isDirectory: true)
+        try FileManager.default.createDirectory(at: people, withIntermediateDirectories: true)
+        try JSONEncoder().encode(fixture.people).write(to: people.appendingPathComponent("people.json"))
+    }
+
     public static func writeAll(to folder: URL, matching: String? = nil) throws -> Int {
         let home = ProcessInfo.processInfo.environment["ROZMOVA_HOME"] ?? ""
         if home.isEmpty || home.contains("/Library/Application Support") {
@@ -471,9 +487,10 @@ private enum Fixture {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 if !FileManager.default.fileExists(atPath: file.path) {
                     let audio = try AVAudioFile(forWriting: file, settings: settings)
-                    if let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 4_096) {
-                        buffer.frameLength = 4_096
-                        try audio.write(from: buffer)
+                    // Two minutes of silence, so the transport has something to move through.
+                    if let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 44_100) {
+                        buffer.frameLength = 44_100
+                        for _ in 0..<120 { try audio.write(from: buffer) }
                     }
                 }
                 folders[id] = folder.path

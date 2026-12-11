@@ -131,6 +131,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             prompt.show(call: pendingCall!, title: tr("Щотижневий синк команди", "Weekly team sync"))
         }
 
+        // A demo folder never asks for the microphone and opens its window at once.
+        if Prefs.isDemo {
+            cabinet.show()
+            return
+        }
         Task {
             let granted = await AVCaptureDevice.requestAccess(for: .audio)
             if !granted {

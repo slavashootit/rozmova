@@ -17,7 +17,7 @@ struct CallDetail: View {
 
     var body: some View {
         GeometryReader { box in
-            let narrow = box.size.width < 900
+            let narrow = box.size.width < 760
             VStack(alignment: .leading, spacing: narrow ? 10 : 14) {
                 header
                 if let media, media.isVideo {
@@ -387,6 +387,8 @@ private struct PlayerBar: View {
 @MainActor
 private final class TranscriptSearch: ObservableObject {
     @Published var text = ""
+    /// The compact list of marked moments is opened in full.
+    @Published var allMoments = false
 }
 
 private struct Turn: Identifiable {
@@ -533,13 +535,20 @@ private struct TranscriptTab: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             let content = VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, cluster in
+                let shown = compact && !search.allMoments ? Array(rows.prefix(2)) : rows
+                ForEach(Array(shown.enumerated()), id: \.offset) { index, cluster in
                     if index > 0 { Rectangle().fill(DS.border).frame(height: 1) }
                     momentRow(cluster, lines: compact ? 1 : 2)
                 }
             }
             if compact {
                 content
+                if rows.count > 2 {
+                    Button(search.allMoments ? tr("Згорнути", "Show less") : tr("Ще \(rows.count - 2)", "\(rows.count - 2) more")) {
+                        search.allMoments.toggle()
+                    }
+                    .buttonStyle(DSButtonStyle(height: 32))
+                }
             } else {
                 // Only as tall as the rows, scrolling when they do not fit.
                 ViewThatFits(in: .vertical) {
