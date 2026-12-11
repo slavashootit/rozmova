@@ -276,6 +276,13 @@
     });
     if (focus) b.focus();
   }
+  // Hidden panels' screenshots start loading once the section is near, so a tab never opens on an empty frame.
+  var demo = document.getElementById('demo');
+  var warm = function () { demo.querySelectorAll('img[loading="lazy"]').forEach(function (img) { img.loading = 'eager'; }); };
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { warm(); io.disconnect(); } }, { rootMargin: '800px 0px' });
+    io.observe(demo);
+  } else { warm(); }
   tabs.forEach(function (b, i) {
     b.addEventListener('click', function () { pick(b, false); });
     b.addEventListener('keydown', function (e) {
