@@ -13,8 +13,13 @@ enum DS {
     static let text = Color(hex: 0xECEEF0)
     static let secondary = Color(hex: 0x9AA1A9)
     static let tertiary = Color(hex: 0x8B929A)
-    static let accent = Color(hex: 0x3ECF8E)
-    static let onAccent = Color(hex: 0x08130E)
+    static let accent = Color(hex: 0xA78BFA)
+    static let accentLight = Color(hex: 0xD9CCFF)
+    static let accentDeep = Color(hex: 0x7C5CF0)
+    static let accentSoft = Color(hex: 0x1C1730)
+    static let onAccent = Color(hex: 0x140C2B)
+    /// Green is only for states: within the norm, connected, saved.
+    static let ok = Color(hex: 0x3ECF8E)
     static let warning = Color(hex: 0xF2B84A)
     static let record = Color(hex: 0xFF5D5D)
 
@@ -64,7 +69,7 @@ enum DS {
 
     // MARK: People
 
-    private static let palette: [Color] = [0xF29A4A, 0xEF6F8F, 0xB48CF2, 0x4ECBD0, 0xE8D25A, 0x8FD46A, 0xD88BD8, 0xC9A27A]
+    private static let palette: [Color] = [0xF29A4A, 0xEF6F8F, 0x3ECFC0, 0xF4B6C2, 0xE8D25A, 0x8FD46A, 0xD88BD8, 0xC9A27A]
         .map { Color(hex: $0) }
     private static let slotsKey = "personColorSlots"
 

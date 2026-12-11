@@ -311,13 +311,13 @@ struct StatsTab: View {
             Text(tr("Твій темп по хвилинах", "Your pace by minute")).font(DS.title(15))
             Chart {
                 RectangleMark(yStart: .value("", CallStats.paceRange.lowerBound), yEnd: .value("", CallStats.paceRange.upperBound))
-                    .foregroundStyle(DS.accent.opacity(0.08))
+                    .foregroundStyle(DS.ok.opacity(0.08))
                 ForEach(stats.pace) { point in
                     LineMark(x: .value(tr("Хвилина", "Minute"), point.minute), y: .value(tr("Слів за хвилину", "Words per minute"), point.wpm))
                         .interpolationMethod(.monotone)
                         .foregroundStyle(DS.accent)
                     PointMark(x: .value(tr("Хвилина", "Minute"), point.minute), y: .value(tr("Слів за хвилину", "Words per minute"), point.wpm))
-                        .foregroundStyle(CallStats.paceRange.contains(point.wpm) ? DS.accent : DS.warning)
+                        .foregroundStyle(CallStats.paceRange.contains(point.wpm) ? DS.ok : DS.warning)
                 }
             }
             .chartXAxisLabel(tr("хвилина дзвінка", "minute of the call"))
@@ -346,7 +346,7 @@ struct NormScale: View {
                 let x = { (v: Double) in box.size.width * CGFloat(min(max(v / limit, 0), 1)) }
                 ZStack(alignment: .leading) {
                     Capsule().fill(DS.active).frame(height: 6)
-                    Capsule().fill(DS.accent.opacity(0.4))
+                    Capsule().fill(DS.ok.opacity(0.4))
                         .frame(width: x(range.upperBound) - x(range.lowerBound), height: 6)
                         .offset(x: x(range.lowerBound))
                     Capsule().fill(DS.text).frame(width: 7, height: 14).offset(x: x(value) - 3.5)
@@ -360,7 +360,7 @@ struct NormScale: View {
                     Text("0")
                     Text("\(Int(limit))").frame(maxWidth: .infinity, alignment: .trailing)
                     Text("\(Int(range.lowerBound))–\(Int(range.upperBound))")
-                        .foregroundStyle(DS.accent)
+                        .foregroundStyle(DS.ok)
                         .fixedSize()
                         .position(x: middle, y: 8)
                 }

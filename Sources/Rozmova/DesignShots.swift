@@ -79,6 +79,11 @@ public enum DesignShots {
         all.append(Spec(scene: "call", english: true, dark: true, size: wide))
         all.append(Spec(scene: "guest", english: false, dark: true, size: wide))
         all.append(Spec(scene: "reminders", english: false, dark: true, size: CGSize(width: 520, height: 460)))
+        let settings = CGSize(width: 720, height: 520)
+        for section in SettingsSection.allCases {
+            all.append(Spec(scene: "settings-\(section.rawValue)", english: false, dark: true, size: settings))
+        }
+        all.append(Spec(scene: "settings-report", english: true, dark: true, size: settings))
         all.append(Spec(scene: "wizard", english: false, dark: true, size: CGSize(width: 520, height: 420)))
         all.append(Spec(scene: "wizard-test", english: false, dark: true, size: CGSize(width: 520, height: 420)))
         return all
@@ -117,6 +122,14 @@ public enum DesignShots {
             library.installDesignReminders(tasks: fixture.tasks)
             return AnyView(remindersSheet(library: library, call: fixture.calls[0])
                 .background(Color(nsColor: .windowBackgroundColor)))
+        case let scene where scene.hasPrefix("settings-"):
+            // No reload(): the harness must not read Prefs of the author or the Keychain.
+            let model = SettingsModel()
+            model.section = SettingsSection(rawValue: String(scene.dropFirst("settings-".count))) ?? .general
+            model.folderPath = "~/Movies/Rozmova"
+            model.technicalUsage = tr("1,2 ГБ, дзвінків: 14", "1.2 GB, calls: 14")
+            model.savedKeys = [Keychain.claudeKey]
+            return AnyView(SettingsView(model: model).background(DS.background))
         case "wizard":
             let model = FirstRunModel()
             model.step = .welcome

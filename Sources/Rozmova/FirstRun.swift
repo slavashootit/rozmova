@@ -267,7 +267,13 @@ private struct FirstRunView: View {
             .accessibilityHidden(true)
             .padding(.bottom, 18)
             HStack(spacing: 12) {
-                Image(systemName: symbol)
+                Group {
+                    if model.step == .welcome {
+                        BrandMark(size: 24)
+                    } else {
+                        Image(systemName: symbol)
+                    }
+                }
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(DS.onAccent)
                     .frame(width: 40, height: 40)
@@ -335,7 +341,7 @@ private struct FirstRunView: View {
             meter(tr("Співрозмовник / система", "Other side / system"), level: model.systemLevel, ok: model.systemLevel > 0.08)
             if model.testPassed {
                 Label(tr("Обидві сторони чути", "Both sides audible"), systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(DS.accent)
+                    .foregroundStyle(DS.ok)
             }
         case .done:
             title(tr("Готово", "Done"))
@@ -354,7 +360,7 @@ private struct FirstRunView: View {
 
     private var symbol: String {
         switch model.step {
-        case .welcome: return "waveform"
+        case .welcome: return ""
         case .microphone: return "mic.fill"
         case .systemAudio: return "speaker.wave.2.fill"
         case .notifications: return "bell.fill"

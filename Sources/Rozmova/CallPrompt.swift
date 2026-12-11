@@ -218,7 +218,7 @@ struct CallPromptView: View {
         } else {
             Image(systemName: "phone.fill")
                 .font(.system(size: 18))
-                .foregroundStyle(.white)
+                .foregroundStyle(DS.onAccent)
                 .frame(width: 40, height: 40)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DS.accent))
         }

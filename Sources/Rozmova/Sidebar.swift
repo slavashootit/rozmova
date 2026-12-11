@@ -29,10 +29,8 @@ struct Sidebar: View {
 
     private var brand: some View {
         HStack(spacing: 10) {
-            Image(systemName: "waveform")
-                .font(.system(size: 17, weight: .semibold))
+            BrandMark(size: 22)
                 .foregroundStyle(DS.accent)
-                .accessibilityHidden(true)
             Text(tr("Розмова", "Rozmova")).font(DS.title(18))
         }
         .padding(.horizontal, 8)
@@ -225,7 +223,7 @@ struct Sidebar: View {
             }
             .buttonStyle(.plain)
             HStack(spacing: 8) {
-                Circle().fill(Prefs.autoMode == .off ? DS.tertiary : DS.accent).frame(width: 8, height: 8)
+                Circle().fill(Prefs.autoMode == .off ? DS.tertiary : DS.ok).frame(width: 8, height: 8)
                 Text(autoStatus).font(DS.font(12)).foregroundStyle(DS.secondary).lineLimit(1)
                 Spacer()
             }

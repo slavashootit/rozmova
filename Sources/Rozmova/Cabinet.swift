@@ -305,7 +305,7 @@ enum AppStyle {
         case "Teams": return "person.3.fill"
         case "Discord": return "gamecontroller.fill"
         case "WhatsApp", "Viber", "Skype": return "phone.fill"
-        default: return "waveform"
+        default: return "mic.fill"
         }
     }
 

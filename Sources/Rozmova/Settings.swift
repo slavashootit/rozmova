@@ -73,20 +73,7 @@ final class SettingsModel: ObservableObject {
     }
     @Published var language = "uk" { didSet { if !loading { Prefs.language = language } } }
     @Published var groqModel = "" { didSet { if !loading { Prefs.groqModel = groqModel } } }
-    @Published var groqKey = "" {
-        didSet { if !loading { Keychain.set(groqKey.trimmingCharacters(in: .whitespacesAndNewlines), for: Keychain.groqKey) } }
-    }
-
     @Published var aiProvider = AIProvider.anthropic { didSet { if !loading { Prefs.aiProvider = aiProvider } } }
-    /// Only a changed entry is written, so one provider's field never touches another's key.
-    @Published var aiKeys: [AIProvider: String] = [:] {
-        didSet {
-            guard !loading else { return }
-            for provider in AIProvider.allCases where provider != .apple && aiKeys[provider] != oldValue[provider] {
-                Keychain.set(aiKeys[provider]?.trimmingCharacters(in: .whitespacesAndNewlines), for: provider.keychainAccount)
-            }
-        }
-    }
     @Published var aiModels: [AIProvider: String] = [:] {
         didSet {
             guard !loading else { return }
@@ -97,6 +84,26 @@ final class SettingsModel: ObservableObject {
     }
     @Published var aiBaseURL = "" { didSet { if !loading { Prefs.aiBaseURL = aiBaseURL } } }
     @Published var autoAnalysis = true { didSet { if !loading { Prefs.autoAnalysis = autoAnalysis } } }
+    /// The section picked in the side list.
+    @Published var section = SettingsSection.general
+    /// Keychain accounts that hold a key. The values are never read into the window.
+    @Published var savedKeys: Set<String> = []
+    /// The account whose key field is open, and what is typed into it.
+    @Published var editingKey: String?
+    @Published var keyDraft = ""
+
+    /// Saves what was typed; an empty value removes the key.
+    func saveKey(_ account: String, value: String) {
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        Keychain.set(value, for: account)
+        if value.isEmpty { savedKeys.remove(account) } else { savedKeys.insert(account) }
+        closeKeyField()
+    }
+
+    func closeKeyField() {
+        editingKey = nil
+        keyDraft = ""
+    }
 
     func reload() {
         loading = true
@@ -118,31 +125,13 @@ final class SettingsModel: ObservableObject {
         engine = Prefs.engine
         language = Prefs.language
         groqModel = Prefs.groqModel
-        groqKey = ""
         aiProvider = Prefs.aiProvider
-        aiKeys = [:]
-        loadKeys()
+        savedKeys = Set(([Keychain.groqKey] + AIProvider.allCases.filter { $0 != .apple }.map(\.keychainAccount))
+            .filter(Keychain.exists))
+        closeKeyField()
         aiModels = Dictionary(uniqueKeysWithValues: AIProvider.allCases.map { ($0, Prefs.aiModel($0) ?? "") })
         aiBaseURL = Prefs.aiBaseURL
         autoAnalysis = Prefs.autoAnalysis
-    }
-
-    /// Fills the key fields off the main thread: reading a secret can raise a macOS password
-    /// window, and the window must not freeze the whole app until it is answered.
-    private func loadKeys() {
-        Task { @MainActor in
-            let saved = await Task.detached {
-                (groq: Keychain.get(Keychain.groqKey) ?? "",
-                 ai: AIProvider.allCases.filter { $0 != .apple }.map { ($0, Keychain.get($0.keychainAccount) ?? "") })
-            }.value
-            // Not a change by the person, so nothing is written back; anything typed meanwhile stays.
-            loading = true
-            defer { loading = false }
-            if groqKey.isEmpty { groqKey = saved.groq }
-            for (provider, key) in saved.ai where (aiKeys[provider] ?? "").isEmpty {
-                aiKeys[provider] = key
-            }
-        }
     }
 
     /// Displays other than the main one, for "Що знімати".
@@ -214,7 +203,7 @@ final class SettingsWindowController {
         model.reload()
         if window == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 560, height: 440),
+                contentRect: NSRect(x: 0, y: 0, width: 720, height: 520),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
@@ -243,24 +232,97 @@ final class SettingsWindowController {
 
 // MARK: - Views
 
+/// The side list of the settings window.
+enum SettingsSection: String, CaseIterable, Identifiable {
+    case general, recordings, calls, speech, report
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return tr("Загальне", "General")
+        case .recordings: return tr("Записи", "Recordings")
+        case .calls: return tr("Дзвінки", "Calls")
+        case .speech: return tr("Розпізнавання", "Speech")
+        case .report: return tr("Звіт", "Report")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .recordings: return "folder"
+        case .calls: return "phone"
+        case .speech: return "text.bubble"
+        case .report: return "doc.text"
+        }
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        TabView {
-            RecordingsSettings(model: model)
-                .tabItem { Label(tr("Записи", "Recordings"), systemImage: "folder") }
-            CallSettings(model: model)
-                .tabItem { Label(tr("Дзвінки", "Calls"), systemImage: "phone") }
-            SpeechSettings(model: model)
-                .tabItem { Label(tr("Розпізнавання", "Speech"), systemImage: "waveform") }
+        HStack(spacing: 0) {
+            list
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(model.section.title).font(DS.title(22)).accessibilityAddTraits(.isHeader)
+                    page
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .id(model.section)
         }
-        .scrollContentBackground(.hidden)
-        .padding(16)
-        .frame(width: 560, height: 440)
+        .frame(width: 720, height: 520)
         .background(DS.background)
+        .toggleStyle(.switch)
+        .controlSize(.regular)
         .dsWindow()
         .environment(\.locale, L10n.locale)
+    }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(SettingsSection.allCases) { section in
+                let on = model.section == section
+                Button {
+                    model.closeKeyField()
+                    model.section = section
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: section.symbol)
+                            .foregroundStyle(on ? DS.accent : DS.tertiary)
+                            .frame(width: 18)
+                            .accessibilityHidden(true)
+                        Text(section.title).font(DS.font(13, on ? .semibold : .regular))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 36)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(on ? DS.active : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(12)
+        .frame(width: 200)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(DS.sidebar)
+        .overlay(alignment: .trailing) { Rectangle().fill(DS.border).frame(width: 1) }
+    }
+
+    @ViewBuilder private var page: some View {
+        switch model.section {
+        case .general: GeneralSettings(model: model)
+        case .recordings: RecordingsSettings(model: model)
+        case .calls: CallSettings(model: model)
+        case .speech: SpeechSettings(model: model)
+        case .report: ReportSettings(model: model)
+        }
     }
 }
 
@@ -279,54 +341,187 @@ private struct Hint: View {
     }
 }
 
+/// A titled card with an optional note under it.
+private struct Block<Content: View>: View {
+    var title: String?
+    var note: String?
+    @ViewBuilder var content: Content
+
+    init(_ title: String? = nil, note: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.note = note
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title {
+                Text(title).font(DS.title(14)).accessibilityAddTraits(.isHeader)
+            }
+            VStack(alignment: .leading, spacing: 12) { content }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card(radius: 12)
+            if let note { Hint(note) }
+        }
+    }
+}
+
+/// A label on the left, its control on the right.
+private struct Row<Control: View>: View {
+    let label: String
+    @ViewBuilder var control: Control
+
+    init(_ label: String, @ViewBuilder control: () -> Control) {
+        self.label = label
+        self.control = control()
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(label).font(DS.font(13)).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            control.font(DS.font(13))
+        }
+        .frame(minHeight: 28)
+    }
+}
+
+private struct Switch: View {
+    let label: String
+    @Binding var isOn: Bool
+
+    init(_ label: String, isOn: Binding<Bool>) {
+        self.label = label
+        _isOn = isOn
+    }
+
+    var body: some View {
+        Row(label) { Toggle(label, isOn: $isOn).labelsHidden() }
+    }
+}
+
+private extension View {
+    /// A text field in the look of the cards.
+    func field() -> some View {
+        textFieldStyle(.plain)
+            .font(DS.font(13))
+            .autocorrectionDisabled()
+            .padding(.horizontal, 10)
+            .frame(minHeight: 32)
+            .card(radius: 8, fill: DS.background, border: DS.borderStrong)
+    }
+
+    func smallButton() -> some View { buttonStyle(DSButtonStyle(height: 32)) }
+}
+
+/// A key is never shown: only whether one is saved, with a way to replace or remove it.
+private struct KeyRow: View {
+    @ObservedObject var model: SettingsModel
+    let account: String
+    let label: String
+    let prompt: String
+
+    var body: some View {
+        if model.editingKey == account {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(label).font(DS.font(13))
+                SecureField(label, text: $model.keyDraft, prompt: Text(prompt)).labelsHidden().field()
+                HStack {
+                    Button(tr("Зберегти", "Save")) { model.saveKey(account, value: model.keyDraft) }
+                        .smallButton()
+                        .disabled(model.keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button(tr("Скасувати", "Cancel")) { model.closeKeyField() }.smallButton()
+                    Spacer()
+                    if model.savedKeys.contains(account) {
+                        Button(tr("Видалити ключ", "Remove Key")) { model.saveKey(account, value: "") }
+                            .buttonStyle(DSButtonStyle(kind: .danger, height: 32))
+                    }
+                }
+            }
+        } else {
+            let saved = model.savedKeys.contains(account)
+            Row(label) {
+                HStack(spacing: 10) {
+                    if saved {
+                        Label(tr("Збережено", "Saved"), systemImage: "checkmark.circle.fill").foregroundStyle(DS.ok)
+                    } else {
+                        Text(tr("Немає", "None")).foregroundStyle(DS.secondary)
+                    }
+                    Button(saved ? tr("Замінити…", "Replace…") : tr("Додати…", "Add…")) {
+                        model.keyDraft = ""
+                        model.editingKey = account
+                    }
+                    .smallButton()
+                }
+            }
+        }
+    }
+}
+
+private struct GeneralSettings: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Block {
+            Row("Мова інтерфейсу / Interface language") {
+                Picker("Interface language", selection: $model.uiLanguage) {
+                    Text(tr("Як у системі", "System")).tag(L10n.Choice.system)
+                    Text("Українська").tag(L10n.Choice.uk)
+                    Text("English").tag(L10n.Choice.en)
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            Switch(tr("Запускати при вході в систему", "Launch at login"), isOn: $model.launchAtLogin)
+            Switch(tr("Гарячі клавіші: \(HotKey.recordShortcut) — запис, \(HotKey.markShortcut) — позначити момент (під час запису)",
+                      "Shortcuts: \(HotKey.recordShortcut) record, \(HotKey.markShortcut) mark a moment (while recording)"),
+                   isOn: $model.hotKey)
+            Switch(tr("Перевіряти оновлення на GitHub", "Check GitHub for updates"), isOn: $model.checkUpdates)
+        }
+        Block(tr("Початок роботи", "Getting started")) {
+            Button(tr("Пройти налаштування знову…", "Run setup again…")) {
+                Prefs.firstRunDone = false
+                NotificationCenter.default.post(name: .rozmovaShowFirstRun, object: nil)
+            }
+            .smallButton()
+        }
+    }
+}
+
 private struct RecordingsSettings: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        Form {
-            Picker("Мова інтерфейсу / Interface language", selection: $model.uiLanguage) {
-                Text(tr("Як у системі", "System")).tag(L10n.Choice.system)
-                Text("Українська").tag(L10n.Choice.uk)
-                Text("English").tag(L10n.Choice.en)
+        Block(tr("Де лежать записи", "Where recordings are"), note: tr("""
+            Кожен дзвінок — тека «Call_2026-10-11_21-15» з двома файлами тієї ж назви: \
+            .mp4 — екран зі звуком, .m4a — аудіо обох сторін. Розшифровки й статистика \
+            живуть у програмі («Мої дзвінки»).
+            """, """
+            Each call is a folder like “Call_2026-10-11_21-15” with two files of the same name: \
+            .mp4 is the screen with sound, .m4a is the audio of both sides. Transcripts and \
+            statistics live in the app (“My Calls”).
+            """)) {
+            Row(tr("Тека", "Folder")) {
+                Text(model.folderPath).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(DS.secondary)
             }
-            Section {
-                Button(tr("Пройти налаштування знову…", "Run setup again…")) {
-                    Prefs.firstRunDone = false
-                    NotificationCenter.default.post(name: .rozmovaShowFirstRun, object: nil)
+            HStack {
+                Button(tr("Показати у Finder", "Show in Finder")) { model.showRecordings() }.smallButton()
+                Button(tr("Змінити…", "Change…")) { model.chooseFolder() }.smallButton()
+                Spacer()
+                if model.hasLastRecording {
+                    Button(tr("Останній запис", "Last Recording")) { model.showLastRecording() }.smallButton()
                 }
-            } header: {
-                Text(tr("Початок роботи", "Getting started"))
             }
-            Section {
-                LabeledContent(tr("Тека", "Folder")) {
-                    Text(model.folderPath)
-                        .textSelection(.enabled)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                HStack {
-                    Button(tr("Показати у Finder", "Show in Finder")) { model.showRecordings() }
-                    Button(tr("Змінити…", "Change…")) { model.chooseFolder() }
-                    Spacer()
-                    if model.hasLastRecording {
-                        Button(tr("Останній запис", "Last Recording")) { model.showLastRecording() }
-                    }
-                }
-            } header: {
-                Text(tr("Де лежать записи", "Where recordings are"))
-            } footer: {
-                Hint(tr("""
-                    Кожен дзвінок — тека «Call_2026-10-11_21-15» з двома файлами тієї ж назви: \
-                    .mp4 — екран зі звуком, .m4a — аудіо обох сторін. Розшифровки й статистика \
-                    живуть у програмі («Мої дзвінки»).
-                    """, """
-                    Each call is a folder like “Call_2026-10-11_21-15” with two files of the same name: \
-                    .mp4 is the screen with sound, .m4a is the audio of both sides. Transcripts and \
-                    statistics live in the app (“My Calls”).
-                    """))
-            }
-            Section {
-                Toggle(tr("Записувати екран", "Record the screen"), isOn: $model.recordScreen)
+        }
+        Block(tr("Запис екрана", "Screen recording"), note: model.captureSource == CaptureSource.callWindow.rawValue
+              ? tr("Знімає вікно Zoom, Meet чи іншої програми дзвінка на будь-якому моніторі: демонстрацію екрана співрозмовника видно завжди. Якщо вікна немає, пишеться головний дисплей.",
+                   "Captures the Zoom, Meet or other call window on any monitor, so a shared screen is always visible. Without that window the main display is recorded.")
+              : tr("30 кадрів/с, до 1920×1200, зі звуком розмови: до ~1,4 ГБ за годину, статичні слайди — менше.",
+                   "30 fps, up to 1920×1200, with call audio: up to ~1.4 GB an hour, less for static slides.")) {
+            Switch(tr("Записувати екран", "Record the screen"), isOn: $model.recordScreen)
+            Row(tr("Що знімати", "What to capture")) {
                 Picker(tr("Що знімати", "What to capture"), selection: $model.captureSource) {
                     Text(tr("Головний дисплей", "Main display")).tag(CaptureSource.mainDisplay.rawValue)
                     ForEach(model.otherDisplays) { display in
@@ -334,48 +529,42 @@ private struct RecordingsSettings: View {
                     }
                     Text(tr("Вікно програми дзвінка", "Call app's window")).tag(CaptureSource.callWindow.rawValue)
                 }
+                .labelsHidden()
+                .fixedSize()
                 .disabled(!model.recordScreen)
-                Hint(model.captureSource == CaptureSource.callWindow.rawValue
-                     ? tr("Знімає вікно Zoom, Meet чи іншої програми дзвінка на будь-якому моніторі: демонстрацію екрана співрозмовника видно завжди. Якщо вікна немає, пишеться головний дисплей.",
-                          "Captures the Zoom, Meet or other call window on any monitor, so a shared screen is always visible. Without that window the main display is recorded.")
-                     : tr("30 кадрів/с, до 1920×1200, зі звуком розмови: до ~1,4 ГБ за годину, статичні слайди — менше.",
-                          "30 fps, up to 1920×1200, with call audio: up to ~1.4 GB an hour, less for static slides."))
             }
-            Section {
-                LabeledContent(tr("Зараз займають", "Currently using"), value: model.technicalUsage)
+        }
+        Block(tr("Місце на диску", "Disk space"), note: tr("""
+            Окремі доріжки кожного дзвінка. Потрібні лише для «Розшифрувати заново». \
+            Відео, аудіо, розшифровки й статистику очищення не чіпає ніколи.
+            """, """
+            Separate tracks of each call, needed only for “Transcribe Again”. \
+            Cleanup never touches video, audio, transcripts or statistics.
+            """)) {
+            Row(tr("Технічні файли займають", "Technical files use")) {
+                Text(model.technicalUsage).foregroundStyle(DS.secondary)
+            }
+            Row(tr("Видаляти старші за", "Delete older than")) {
                 Picker(tr("Видаляти старші за", "Delete older than"), selection: $model.cleanupDays) {
                     Text(tr("1 тиждень", "1 week")).tag(7)
                     Text(tr("2 тижні", "2 weeks")).tag(14)
                     Text(tr("1 місяць", "1 month")).tag(30)
                     Text(tr("Не видаляти", "Never delete")).tag(0)
                 }
-                HStack {
-                    Button(tr("Показати у Finder", "Show in Finder")) { model.showTechnicalFolder() }
-                    Spacer()
-                    Button(tr("Очистити зараз", "Clean Up Now")) { model.cleanNow() }
-                }
-            } header: {
-                Text(tr("Технічні файли", "Technical files"))
-            } footer: {
-                Hint(tr("""
-                    Окремі доріжки кожного дзвінка. Потрібні лише для «Розшифрувати заново». \
-                    Відео, аудіо, розшифровки й статистику очищення не чіпає ніколи.
-                    """, """
-                    Separate tracks of each call, needed only for “Transcribe Again”. \
-                    Cleanup never touches video, audio, transcripts or statistics.
-                    """))
+                .labelsHidden()
+                .fixedSize()
             }
-            Section {
-                HStack {
-                    Text(tr("Зберігаються завжди, кілька КБ на дзвінок.", "Always kept, a few KB per call."))
-                    Spacer()
-                    Button(tr("Показати у Finder", "Show in Finder")) { model.showHistoryFolder() }
-                }
-            } header: {
-                Text(tr("Розшифровки (.txt) і статистика", "Transcripts (.txt) and statistics"))
+            HStack {
+                Button(tr("Показати у Finder", "Show in Finder")) { model.showTechnicalFolder() }.smallButton()
+                Spacer()
+                Button(tr("Очистити зараз", "Clean Up Now")) { model.cleanNow() }.smallButton()
             }
         }
-        .formStyle(.grouped)
+        Block(tr("Розшифровки (.txt) і статистика", "Transcripts (.txt) and statistics")) {
+            Row(tr("Зберігаються завжди, кілька КБ на дзвінок.", "Always kept, a few KB per call.")) {
+                Button(tr("Показати у Finder", "Show in Finder")) { model.showHistoryFolder() }.smallButton()
+            }
+        }
     }
 }
 
@@ -384,69 +573,61 @@ private struct CallSettings: View {
     @ObservedObject var calendar = CalendarEvents.shared
 
     var body: some View {
-        Form {
-            Picker(tr("Коли починається дзвінок", "When a call starts"), selection: $model.autoMode) {
-                Text(tr("Питати віконцем", "Ask with a popup")).tag(AutoMode.ask)
-                Text(tr("Записувати одразу", "Record right away")).tag(AutoMode.auto)
-                Text(tr("Нічого не робити", "Do nothing")).tag(AutoMode.off)
-            }
-            Toggle(tr("Запускати при вході в систему", "Launch at login"), isOn: $model.launchAtLogin)
-            Toggle(tr("Гарячі клавіші: \(HotKey.recordShortcut) — запис, \(HotKey.markShortcut) — позначити момент (під час запису)",
-                      "Shortcuts: \(HotKey.recordShortcut) record, \(HotKey.markShortcut) mark a moment (while recording)"),
-                   isOn: $model.hotKey)
-            Toggle(tr("Перевіряти оновлення на GitHub", "Check GitHub for updates"), isOn: $model.checkUpdates)
-            Section {
-                if model.ignoredApps.isEmpty {
-                    Hint(tr("Порожньо. Програма потрапляє сюди кнопкою «Це не дзвінок» у віконці.",
-                            "Empty. The “Not a call” button in the popup adds an app here."))
+        Block {
+            Row(tr("Коли починається дзвінок", "When a call starts")) {
+                Picker(tr("Коли починається дзвінок", "When a call starts"), selection: $model.autoMode) {
+                    Text(tr("Питати віконцем", "Ask with a popup")).tag(AutoMode.ask)
+                    Text(tr("Записувати одразу", "Record right away")).tag(AutoMode.auto)
+                    Text(tr("Нічого не робити", "Do nothing")).tag(AutoMode.off)
                 }
-                ForEach(model.ignoredApps, id: \.self) { id in
-                    HStack {
-                        Text(Self.name(for: id))
-                        Spacer()
-                        Button {
-                            model.ignoredApps.removeAll { $0 == id }
-                        } label: {
-                            Image(systemName: "minus.circle")
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                }
-            } header: {
-                Text(tr("Не вважати дзвінком", "Not calls"))
-            } footer: {
-                Hint(tr("Програми для диктування (Superwhisper, MacWhisper, Wispr Flow…) пропускаються завжди.",
-                        "Dictation apps (Superwhisper, MacWhisper, Wispr Flow…) are always skipped."))
-            }
-            Section {
-                if calendar.hasAccess {
-                    Label(tr("Підключено", "Connected"), systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(DS.accent)
-                    Toggle(tr("Нагадувати за хвилину до онлайн-зустрічі", "Remind me a minute before online meetings"), isOn: $model.remindMeetings)
-                } else {
-                    Button(calendar.canAsk ? tr("Підключити Календар", "Connect Calendar") : tr("Відкрити налаштування приватності", "Open Privacy Settings")) {
-                        if calendar.canAsk {
-                            Task { await calendar.requestAccess() }
-                        } else {
-                            calendar.openPrivacySettings()
-                        }
-                    }
-                }
-            } header: {
-                Text(tr("Календар macOS", "macOS Calendar"))
-            } footer: {
-                Hint(tr("""
-                    Зустрічі видно в «Мої дзвінки» → «Календар», а дзвінок, що йшов під час події, \
-                    отримує її назву. Онлайн-зустріч — подія з посиланням на Zoom, Meet, Teams чи \
-                    FaceTime. Rozmova лише читає календар.
-                    """, """
-                    Meetings appear in “My Calls” → “Calendar”, and a call made during an event \
-                    takes its name. An online meeting is an event with a Zoom, Meet, Teams or \
-                    FaceTime link. Rozmova only reads the calendar.
-                    """))
+                .labelsHidden()
+                .fixedSize()
             }
         }
-        .formStyle(.grouped)
+        Block(tr("Не вважати дзвінком", "Not calls"),
+              note: tr("Програми для диктування (Superwhisper, MacWhisper, Wispr Flow…) пропускаються завжди.",
+                       "Dictation apps (Superwhisper, MacWhisper, Wispr Flow…) are always skipped.")) {
+            if model.ignoredApps.isEmpty {
+                Hint(tr("Порожньо. Програма потрапляє сюди кнопкою «Це не дзвінок» у віконці.",
+                        "Empty. The “Not a call” button in the popup adds an app here."))
+            }
+            ForEach(model.ignoredApps, id: \.self) { id in
+                Row(Self.name(for: id)) {
+                    Button {
+                        model.ignoredApps.removeAll { $0 == id }
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(tr("Прибрати зі списку", "Remove from the list"))
+                }
+            }
+        }
+        Block(tr("Календар macOS", "macOS Calendar"), note: tr("""
+            Зустрічі видно в «Мої дзвінки» → «Календар», а дзвінок, що йшов під час події, \
+            отримує її назву. Онлайн-зустріч — подія з посиланням на Zoom, Meet, Teams чи \
+            FaceTime. Rozmova лише читає календар.
+            """, """
+            Meetings appear in “My Calls” → “Calendar”, and a call made during an event \
+            takes its name. An online meeting is an event with a Zoom, Meet, Teams or \
+            FaceTime link. Rozmova only reads the calendar.
+            """)) {
+            if calendar.hasAccess {
+                Label(tr("Підключено", "Connected"), systemImage: "checkmark.circle.fill")
+                    .font(DS.font(13))
+                    .foregroundStyle(DS.ok)
+                Switch(tr("Нагадувати за хвилину до онлайн-зустрічі", "Remind me a minute before online meetings"), isOn: $model.remindMeetings)
+            } else {
+                Button(calendar.canAsk ? tr("Підключити Календар", "Connect Calendar") : tr("Відкрити налаштування приватності", "Open Privacy Settings")) {
+                    if calendar.canAsk {
+                        Task { await calendar.requestAccess() }
+                    } else {
+                        calendar.openPrivacySettings()
+                    }
+                }
+                .smallButton()
+            }
+        }
     }
 
     private static func name(for bundleID: String) -> String {
@@ -459,84 +640,110 @@ private struct SpeechSettings: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        Form {
-            Picker(tr("Рушій", "Engine"), selection: $model.engine) {
-                Text(tr("Parakeet — на Маці, безкоштовно", "Parakeet: on this Mac, free")).tag(SpeechEngine.parakeet)
-                Text(tr("Groq — у хмарі", "Groq: in the cloud")).tag(SpeechEngine.groq)
+        Block(note: model.engine == .parakeet
+              ? tr("NVIDIA Parakeet на Neural Engine. Модель ~0,6 ГБ качається один раз, далі працює без інтернету.",
+                   "NVIDIA Parakeet on the Neural Engine. The ~0.6 GB model downloads once, then works offline.")
+              : nil) {
+            Row(tr("Рушій", "Engine")) {
+                Picker(tr("Рушій", "Engine"), selection: $model.engine) {
+                    Text(tr("Parakeet — на Маці, безкоштовно", "Parakeet: on this Mac, free")).tag(SpeechEngine.parakeet)
+                    Text(tr("Groq — у хмарі", "Groq: in the cloud")).tag(SpeechEngine.groq)
+                }
+                .labelsHidden()
+                .fixedSize()
             }
-            Picker(tr("Мова розмов", "Call language"), selection: $model.language) {
-                Text("Українська").tag("uk")
-                Text("English").tag("en")
-                Text(tr("Визначати автоматично", "Detect automatically")).tag("auto")
+            Row(tr("Мова розмов", "Call language")) {
+                Picker(tr("Мова розмов", "Call language"), selection: $model.language) {
+                    Text("Українська").tag("uk")
+                    Text("English").tag("en")
+                    Text(tr("Визначати автоматично", "Detect automatically")).tag("auto")
+                }
+                .labelsHidden()
+                .fixedSize()
             }
             if model.language == "auto" {
                 Hint(tr("Для розмов українською краще обрати «Українська»: в автоматичному режимі нечітка мова іноді стає англійськими словами.",
                         "For calls in Ukrainian pick “Українська”: in automatic mode unclear speech sometimes turns into English words."))
             }
-            Toggle(tr("Розрізняти співрозмовників за голосом", "Tell speakers apart by voice"), isOn: $model.splitVoices)
+            Switch(tr("Розрізняти співрозмовників за голосом", "Tell speakers apart by voice"), isOn: $model.splitVoices)
             Hint(tr("«Співрозмовник 1», «Співрозмовник 2»… Це здогадка: схожі голоси можуть злитися. «Я» — завжди точно.",
                     "“Speaker 1”, “Speaker 2”… This is a guess: similar voices can merge. “Me” is always certain."))
-            if model.engine == .parakeet {
-                Hint(tr("NVIDIA Parakeet на Neural Engine. Модель ~0,6 ГБ качається один раз, далі працює без інтернету.",
-                        "NVIDIA Parakeet on the Neural Engine. The ~0.6 GB model downloads once, then works offline."))
-            } else {
-                Section {
-                    SecureField(tr("Ключ Groq API", "Groq API key"), text: $model.groqKey, prompt: Text("gsk_…"))
+        }
+        if model.engine == .groq {
+            Block("Groq", note: tr("Ключ: console.groq.com → API Keys. Зберігається в Keychain.",
+                                   "Key: console.groq.com → API Keys. Stored in Keychain.")) {
+                KeyRow(model: model, account: Keychain.groqKey, label: tr("Ключ Groq API", "Groq API key"), prompt: "gsk_…")
+                Row(tr("Модель", "Model")) {
                     Picker(tr("Модель", "Model"), selection: $model.groqModel) {
                         Text(tr("whisper-large-v3 (точніша)", "whisper-large-v3 (more accurate)")).tag("whisper-large-v3")
                         Text(tr("whisper-large-v3-turbo (дешевша)", "whisper-large-v3-turbo (cheaper)")).tag("whisper-large-v3-turbo")
                     }
-                } footer: {
-                    Hint(tr("Ключ: console.groq.com → API Keys. Зберігається в Keychain.",
-                             "Key: console.groq.com → API Keys. Stored in Keychain."))
+                    .labelsHidden()
+                    .fixedSize()
                 }
             }
-            Section {
+        }
+    }
+}
+
+private struct ReportSettings: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Block(note: reportHint) {
+            Row(tr("Хто пише звіт", "Report written by")) {
                 Picker(tr("Хто пише звіт", "Report written by"), selection: $model.aiProvider) {
                     ForEach(AIProvider.allCases) { provider in
                         Text(provider.title).tag(provider)
                     }
                 }
-                // A new field for each provider, so typed text never carries over to another.
-                Group {
-                    if model.aiProvider == .apple {
-                        Text(AppleOnDevice.isReady
-                              ? tr("Звіт пишеться на цьому Маці. Нічого не йде в інтернет.",
-                                   "The report is written on this Mac. Nothing goes to the internet.")
-                              : AppleOnDevice.availability.hint)
-                            .foregroundStyle(.secondary)
-                        if !AppleOnDevice.isReady, let url = AppleOnDevice.availability.settingsURL {
-                            Button(tr("Відкрити System Settings", "Open System Settings")) {
-                                NSWorkspace.shared.open(url)
-                            }
+                .labelsHidden()
+                .fixedSize()
+                .onChange(of: model.aiProvider) { model.closeKeyField() }
+            }
+            // A new field for each provider, so typed text never carries over to another.
+            Group {
+                if model.aiProvider == .apple {
+                    Hint(AppleOnDevice.isReady
+                         ? tr("Звіт пишеться на цьому Маці. Нічого не йде в інтернет.",
+                              "The report is written on this Mac. Nothing goes to the internet.")
+                         : AppleOnDevice.availability.hint)
+                    if !AppleOnDevice.isReady, let url = AppleOnDevice.availability.settingsURL {
+                        Button(tr("Відкрити System Settings", "Open System Settings")) {
+                            NSWorkspace.shared.open(url)
                         }
-                    } else {
-                        if model.aiProvider == .custom {
+                        .smallButton()
+                    }
+                } else {
+                    if model.aiProvider == .custom {
+                        Row(tr("Адреса (base URL)", "Base URL")) {
                             TextField(tr("Адреса (base URL)", "Base URL"), text: $model.aiBaseURL,
                                       prompt: Text("http://127.0.0.1:11434/v1"))
+                                .labelsHidden()
+                                .field()
+                                .frame(width: 260)
                         }
-                        SecureField(keyLabel, text: entry(\.aiKeys), prompt: Text(keyPrompt))
-                        TextField(tr("Модель", "Model"), text: entry(\.aiModels),
+                    }
+                    KeyRow(model: model, account: model.aiProvider.keychainAccount, label: keyLabel, prompt: keyPrompt)
+                    Row(tr("Модель", "Model")) {
+                        TextField(tr("Модель", "Model"), text: modelName,
                                   prompt: Text(model.aiProvider == .custom ? tr("назва моделі на сервері", "model name on the server")
                                                                           : model.aiProvider.defaultModel))
+                            .labelsHidden()
+                            .field()
+                            .frame(width: 260)
                     }
                 }
-                .id(model.aiProvider)
-                .autocorrectionDisabled()
-                Toggle(tr("Аналіз після кожного дзвінка", "Analyze after every call"), isOn: $model.autoAnalysis)
-            } header: {
-                Text(tr("Звіт про дзвінок", "Call report"))
-            } footer: {
-                Hint(reportHint)
             }
+            .id(model.aiProvider)
+            Switch(tr("Аналіз після кожного дзвінка", "Analyze after every call"), isOn: $model.autoAnalysis)
         }
-        .formStyle(.grouped)
     }
 
-    private func entry(_ values: ReferenceWritableKeyPath<SettingsModel, [AIProvider: String]>) -> Binding<String> {
+    private var modelName: Binding<String> {
         let provider = model.aiProvider
-        return Binding(get: { model[keyPath: values][provider] ?? "" },
-                       set: { model[keyPath: values][provider] = $0 })
+        return Binding(get: { model.aiModels[provider] ?? "" },
+                       set: { model.aiModels[provider] = $0 })
     }
 
     private var keyLabel: String {

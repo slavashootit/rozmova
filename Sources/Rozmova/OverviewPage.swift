@@ -227,7 +227,7 @@ struct OverviewView: View {
                 .lineLimit(1)
                 .frame(minHeight: 36, alignment: .leading)
             if let badge {
-                let tint = badge.1 ? DS.accent : DS.warning
+                let tint = badge.1 ? DS.ok : DS.warning
                 Text(badge.0)
                     .font(DS.font(12, .semibold))
                     .foregroundStyle(tint)
@@ -366,9 +366,9 @@ struct OverviewView: View {
     private func trend(_ points: [(Date, Double)], comfort: ClosedRange<Double>, domain: ClosedRange<Double>, unit: String) -> some View {
         Chart {
             RectangleMark(yStart: .value("", comfort.lowerBound), yEnd: .value("", comfort.upperBound))
-                .foregroundStyle(DS.accent.opacity(0.08))
+                .foregroundStyle(DS.ok.opacity(0.08))
                 .annotation(position: .overlay, alignment: .topLeading) {
-                    Text(tr("комфортно", "comfortable")).font(DS.font(12)).foregroundStyle(DS.accent).padding(.leading, 4)
+                    Text(tr("комфортно", "comfortable")).font(DS.font(12)).foregroundStyle(DS.ok).padding(.leading, 4)
                 }
             ForEach(points, id: \.0) { date, value in
                 LineMark(x: .value(tr("Дата", "Date"), date), y: .value(tr("Значення", "Value"), value))

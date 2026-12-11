@@ -456,15 +456,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if cabinet.library.recording != (session != nil) { cabinet.library.recording = session != nil }
         guard let button = statusItem?.button else { return }
         let symbol: String
-        let tint: NSColor?
         let title: String
         if let session {
             symbol = "recording"
-            tint = .systemRed
             title = " " + Timecode.short(session.elapsed)
         } else {
             symbol = processingCount > 0 ? "processing" : "idle"
-            tint = nil
             title = ""
         }
         // Called every second: touch the menu bar only when something changed.
@@ -476,10 +473,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium),
             ])
         }
-        if button.contentTintColor != tint { button.contentTintColor = tint }
         if statusSymbol != symbol {
             statusSymbol = symbol
-            let image = symbol == "recording" ? StatusIcons.recordingRed
+            let image = symbol == "recording" ? StatusIcons.recording
                 : symbol == "processing" ? StatusIcons.processing : StatusIcons.idle
             image.accessibilityDescription = "Rozmova"
             button.image = image
@@ -507,6 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        menu.addItem(.sectionHeader(title: tr("Розмова · запис дзвінків", "Rozmova · call recording")))
         menu.addItem(NSMenuItem(title: statusLine(), action: nil, keyEquivalent: ""))
         if let release = updates.available {
             let title: String

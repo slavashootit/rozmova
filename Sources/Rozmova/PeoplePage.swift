@@ -161,10 +161,10 @@ struct PeoplePage: View {
             }
             Label(tr("Голос підтверджено", "Voice confirmed"), systemImage: "checkmark")
                 .font(DS.font(12))
-                .foregroundStyle(DS.accent)
+                .foregroundStyle(DS.ok)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 24)
-                .background(Capsule().fill(DS.accent.opacity(0.14)))
+                .background(Capsule().fill(DS.ok.opacity(0.14)))
             HStack(spacing: 8) {
                 Spacer()
                 if others.count > 1 {
