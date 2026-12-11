@@ -21,8 +21,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = SettingsWindowController()
     private let cabinet = CabinetWindowController()
     private let firstRun = FirstRunWindowController()
+    // Certificates: "Rozmova Release" (the release workflow) and "Bufer Dev" (a release built by hand).
     private let updates = Updater(.init(repo: "slavashootit/rozmova", bundleID: "com.slava.rozmova",
-                                        assetSuffix: ".dmg", preferredIdentity: "Kadr Dev"))
+                                        assetSuffix: ".dmg",
+                                        releaseCertificates: ["3276e17fb5835a89604ebda595df58a57cc5d524",
+                                                              "818cb35a846204786d9a005e23b523e61bb96fc3"],
+                                        preferredIdentity: "Kadr Dev"))
     private var hotKey: HotKey?
     private var markHotKey: HotKey?
     private let markHUD = MarkHUD()
@@ -115,6 +119,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 body: tr("У тебе \(Updater.current). Онови в меню Rozmova: «Оновити до \(release.version)».",
                                          "You have \(Updater.current). In the Rozmova menu choose “Update to \(release.version)”."),
                                 link: release.page)
+        }
+        updates.onInstallFailed = { [weak self] release, reason in
+            self?.notifier.post(title: tr("Rozmova \(release.version) не встановилась", "Rozmova \(release.version) wasn't installed"),
+                                body: reason, link: release.page)
         }
         if Prefs.checkUpdates { Task { await updates.check() } }
         let updateTimer = Timer(timeInterval: 24 * 3600, repeats: true) { [weak self] _ in
@@ -509,10 +517,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let title: String
             switch updates.phase {
             case .installing(let text): title = text
-            case .failed(let text): title = tr("⬆︎ Оновити до \(release.version) (минулого разу: \(text))", "⬆︎ Update to \(release.version) (last time: \(text))")
             default: title = tr("⬆︎ Є оновлення — оновити до \(release.version)", "⬆︎ Update available: \(release.version)")
             }
             add(to: menu, title, #selector(openUpdate))
+            if case .failed(let reason) = updates.phase {
+                menu.addItem(NSMenuItem(title: reason, action: nil, keyEquivalent: ""))
+            }
         }
         if Prefs.engine == .groq, !Groq.hasKey {
             add(to: menu, tr("⚠︎ Немає ключа Groq — відкрити налаштування", "⚠︎ No Groq key. Open Settings"), #selector(openSettings))

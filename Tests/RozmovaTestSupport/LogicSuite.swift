@@ -46,6 +46,7 @@ public enum LogicSuite {
         check("l10n.labels", l10nLabels)
         check("l10n.trSource", l10nTrSource)
         check("misc.updater", miscUpdater)
+        check("misc.updaterSignature", updaterSignature)
         check("misc.calendar", miscCalendar)
         check("misc.knownApps", miscKnownApps)
         check("transcribe.emptyTrack", transcribeEmptyTrack)
@@ -460,6 +461,26 @@ public enum LogicSuite {
         try expect(Updater.isNewer("1.0.1", than: "1.0"), "patch")
         try expectEqual(CaptureSource(rawValue: "window"), CaptureSource.callWindow)
         try expectEqual(CaptureSource.display(42).rawValue, "display:42")
+    }
+
+    /// An update that is not signed with a pinned certificate is refused.
+    private static func updaterSignature() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("rozmova-signature-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: folder) }
+        let app = folder.appendingPathComponent("Rozmova.app")
+        try fm.createDirectory(at: app.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
+        try fm.copyItem(atPath: "/usr/bin/true", toPath: app.appendingPathComponent("Contents/MacOS/Rozmova").path)
+        let info: NSDictionary = ["CFBundleIdentifier": "com.slava.rozmova", "CFBundleExecutable": "Rozmova",
+                                  "CFBundlePackageType": "APPL"]
+        info.write(to: app.appendingPathComponent("Contents/Info.plist"), atomically: true)
+        let sign = try Process.run(URL(fileURLWithPath: "/usr/bin/codesign"), arguments: ["--force", "--sign", "-", app.path])
+        sign.waitUntilExit()
+        let config = Updater.Config(repo: "x/y", bundleID: "com.slava.rozmova", assetSuffix: ".dmg",
+                                    releaseCertificates: [String(repeating: "0", count: 40)])
+        var refused = false
+        do { try Updater.requireReleaseSignature(app, config: config) } catch { refused = true }
+        try expect(refused, "an ad-hoc app passed the release signature check")
     }
 
     private static func miscCalendar() throws {

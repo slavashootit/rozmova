@@ -23,6 +23,10 @@ Only when you turn the feature on and provide credentials:
 | Update check | `api.github.com` | App version check; download of the release DMG if you install an update |
 | First Parakeet run | FluidAudio’s model download URL | Model weights (~0.6 GB), once, cached locally |
 
+A downloaded update is installed only if it is intact and signed with the author's release
+certificate (pinned in `AppDelegate.swift`). A fork that publishes its own releases puts its own
+certificate there.
+
 API keys are stored encrypted in the macOS Keychain (`service` `com.slava.rozmova.keys`), not in
 project files. They are written and read through Apple's `/usr/bin/security`, so that macOS does not
 ask for the keychain password after every update (Rozmova has no Apple Team ID, and an item made by

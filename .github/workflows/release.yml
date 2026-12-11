@@ -45,6 +45,7 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           ./scripts/package.sh "$VERSION"
+          if [ "$GITHUB_REPOSITORY" = "slavashootit/rozmova" ]; then ./scripts/check-release-signature.sh; fi
 
       - name: Upload DMG
         uses: actions/upload-artifact@v4
