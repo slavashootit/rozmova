@@ -406,11 +406,11 @@ struct RemindersSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(tr("Додати задачі в Нагадування", "Add tasks to Reminders"))
-                .font(.title3.weight(.semibold))
+                .font(DS.title(18))
             Text(tr("Список «Rozmova» створиться при натисканні «Додати», якщо його ще немає.",
                     "The “Rozmova” list is created when you press Add, if it doesn’t exist yet."))
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .font(DS.font(13))
+                .foregroundStyle(DS.secondary)
             if library.reminderBusy {
                 ProgressView()
             } else {
@@ -455,29 +455,34 @@ struct RemindersSheet: View {
                         .padding(.vertical, 2)
                     }
                 }
+                .scrollContentBackground(.hidden)
                 .frame(minHeight: 240)
+                .card(radius: 12)
                 Button { library.addBlankReminderTask() } label: {
                     Label(tr("Додати рядок", "Add row"), systemImage: "plus")
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(DSButtonStyle(height: 36))
             }
             if !library.reminderNote.isEmpty {
                 Text(library.reminderNote)
                     .font(.callout)
-                    .foregroundStyle(library.reminderNoteWarns ? Color.orange : Color.secondary)
+                    .foregroundStyle(library.reminderNoteWarns ? DS.warning : DS.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button(tr("Скасувати", "Cancel")) { library.remindersOpen = false }
+                    .buttonStyle(.ds)
                 Spacer()
                 Button(tr("Додати", "Add")) { library.saveReminders(for: call) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.dsPrimary)
                     .disabled(library.reminderBusy
                               || library.reminderTasks.filter { $0.included && !$0.what.trimmingCharacters(in: .whitespaces).isEmpty }.isEmpty)
             }
         }
         .padding(20)
         .frame(width: 520, height: 460)
+        .background(DS.background)
+        .dsWindow()
     }
 }
 

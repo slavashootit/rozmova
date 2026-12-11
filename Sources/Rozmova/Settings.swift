@@ -255,8 +255,11 @@ struct SettingsView: View {
             SpeechSettings(model: model)
                 .tabItem { Label(tr("Розпізнавання", "Speech"), systemImage: "waveform") }
         }
+        .scrollContentBackground(.hidden)
         .padding(16)
         .frame(width: 560, height: 440)
+        .background(DS.background)
+        .dsWindow()
         .environment(\.locale, L10n.locale)
     }
 }
@@ -270,8 +273,8 @@ private struct Hint: View {
 
     var body: some View {
         Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(DS.font(12))
+            .foregroundStyle(DS.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -418,7 +421,7 @@ private struct CallSettings: View {
             Section {
                 if calendar.hasAccess {
                     Label(tr("Підключено", "Connected"), systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(DS.accent)
                     Toggle(tr("Нагадувати за хвилину до онлайн-зустрічі", "Remind me a minute before online meetings"), isOn: $model.remindMeetings)
                 } else {
                     Button(calendar.canAsk ? tr("Підключити Календар", "Connect Calendar") : tr("Відкрити налаштування приватності", "Open Privacy Settings")) {

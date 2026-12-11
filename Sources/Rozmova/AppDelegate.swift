@@ -32,6 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Prefs.settleLanguageDefault()
         DS.registerFonts()
+        // One dark look: alerts, the export panel and system controls follow the windows.
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         try? FileManager.default.createDirectory(at: Prefs.recordingsFolder, withIntermediateDirectories: true)
         setUpStatusItem()
         DockPresence.installMainMenu()

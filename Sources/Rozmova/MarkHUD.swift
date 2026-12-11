@@ -55,11 +55,12 @@ private struct MarkHUDView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "bookmark.fill").foregroundStyle(.orange)
-            Text(tr("Позначено · \(time)", "Marked · \(time)")).font(.callout.weight(.medium))
+            Image(systemName: "star.fill").foregroundStyle(DS.warning)
+            Text(tr("Позначено · \(time)", "Marked · \(time)")).font(DS.font(13, .medium))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .card(radius: 12, border: DS.borderStrong)
+        .dsWindow()
     }
 }

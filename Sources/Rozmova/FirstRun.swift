@@ -260,7 +260,7 @@ private struct FirstRunView: View {
             HStack(spacing: 6) {
                 ForEach(1...5, id: \.self) { index in
                     Capsule()
-                        .fill(index == stepNumber ? Theme.accent : Color.primary.opacity(index < stepNumber ? 0.4 : 0.15))
+                        .fill(index == stepNumber ? Theme.accent : DS.text.opacity(index < stepNumber ? 0.4 : 0.15))
                         .frame(width: index == stepNumber ? 18 : 8, height: 8)
                 }
             }
@@ -269,13 +269,13 @@ private struct FirstRunView: View {
             HStack(spacing: 12) {
                 Image(systemName: symbol)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DS.onAccent)
                     .frame(width: 40, height: 40)
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.accent))
                     .accessibilityHidden(true)
                 Text(tr("Крок \(stepNumber) з 5", "Step \(stepNumber) of 5"))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DS.font(13))
+                    .foregroundStyle(DS.secondary)
             }
             .padding(.bottom, 16)
             content
@@ -293,6 +293,8 @@ private struct FirstRunView: View {
         }
         .padding(28)
         .frame(width: 520, height: 420)
+        .background(DS.background)
+        .dsWindow()
         .onChange(of: model.step) { step in
             if step == .done { onClose() }
         }
@@ -333,7 +335,7 @@ private struct FirstRunView: View {
             meter(tr("Співрозмовник / система", "Other side / system"), level: model.systemLevel, ok: model.systemLevel > 0.08)
             if model.testPassed {
                 Label(tr("Обидві сторони чути", "Both sides audible"), systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(DS.accent)
             }
         case .done:
             title(tr("Готово", "Done"))
@@ -362,16 +364,16 @@ private struct FirstRunView: View {
     }
 
     private func title(_ text: String) -> some View {
-        Text(text).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+        Text(text).font(DS.title(20)).accessibilityAddTraits(.isHeader)
     }
 
     private func meter(_ label: String, level: CGFloat, ok: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).font(DS.font(12)).foregroundStyle(DS.secondary)
             GeometryReader { box in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.primary.opacity(0.08))
-                    Capsule().fill(ok ? Color.green : Theme.accent)
+                    Capsule().fill(DS.active)
+                    Capsule().fill(DS.accent)
                         .frame(width: max(4, box.size.width * level))
                 }
             }
@@ -386,22 +388,22 @@ private struct FirstRunView: View {
     private var primaryButtons: some View {
         switch model.step {
         case .welcome:
-            Button(tr("Далі", "Continue")) { model.next() }.buttonStyle(.borderedProminent)
+            Button(tr("Далі", "Continue")) { model.next() }.buttonStyle(.dsPrimary)
         case .microphone:
             Button(tr("Дозволити мікрофон", "Allow Microphone")) { model.requestMicrophone() }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.dsPrimary)
         case .systemAudio:
-            Button(tr("Далі", "Continue")) { model.requestSystemAudio() }.buttonStyle(.borderedProminent)
+            Button(tr("Далі", "Continue")) { model.requestSystemAudio() }.buttonStyle(.dsPrimary)
         case .notifications:
             Button(tr("Дозволити сповіщення", "Allow Notifications")) { model.requestNotifications() }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.dsPrimary)
         case .test:
             if model.testing {
                 ProgressView().controlSize(.small)
             } else if model.testPassed {
-                Button(tr("Готово", "Done")) { model.finish(); onClose() }.buttonStyle(.borderedProminent)
+                Button(tr("Готово", "Done")) { model.finish(); onClose() }.buttonStyle(.dsPrimary)
             } else {
-                Button(tr("Почати перевірку", "Start check")) { model.runTest() }.buttonStyle(.borderedProminent)
+                Button(tr("Почати перевірку", "Start check")) { model.runTest() }.buttonStyle(.dsPrimary)
             }
         case .done:
             EmptyView()
