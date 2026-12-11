@@ -163,6 +163,12 @@ final class CallLibrary: ObservableObject {
     func installDesignPreview(calls: [CallRecord], selection: String) {
         self.calls = calls
         self.selection = selection
+        loaded = true
+    }
+
+    func installDesignPeople(_ people: [Person]) {
+        self.people = people
+        loaded = true
     }
 
     func installDesignAsk(question: String, answer: AskCalls.Answer) {

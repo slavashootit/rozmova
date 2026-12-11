@@ -51,27 +51,17 @@ public enum DesignShots {
         }
     }
 
-    /// Cabinet pages at the window's minimum and a wide size. Sheets at their own size:
-    /// stretching a 520-pt sheet to 1400 pt only adds empty margin.
+    /// Every screen at the prototype's size, the call page also at the window's minimum.
     private static var specs: [Spec] {
-        let window = [CGSize(width: 960, height: 600), CGSize(width: 1400, height: 900)]
-        let sheets: [(String, CGSize)] = [
-            ("reminders", CGSize(width: 520, height: 460)),
-            ("wizard", CGSize(width: 520, height: 420)),
-            ("wizard-test", CGSize(width: 520, height: 420)),
-        ]
-        var all: [Spec] = []
-        for english in [false, true] {
-            for dark in [false, true] {
-                for size in window {
-                    all.append(Spec(scene: "answer", english: english, dark: dark, size: size))
-                    all.append(Spec(scene: "call", english: english, dark: dark, size: size))
-                }
-                for sheet in sheets {
-                    all.append(Spec(scene: sheet.0, english: english, dark: dark, size: sheet.1))
-                }
-            }
-        }
+        let wide = CGSize(width: 1360, height: 900)
+        let pages = ["overview", "call", "analysis", "stats", "participants", "calendar", "people", "ask", "answer"]
+        var all = pages.map { Spec(scene: $0, english: false, dark: true, size: wide) }
+        all.append(Spec(scene: "call", english: false, dark: true, size: CGSize(width: 960, height: 600)))
+        all.append(Spec(scene: "overview", english: false, dark: true, size: CGSize(width: 960, height: 600)))
+        all.append(Spec(scene: "call", english: true, dark: true, size: wide))
+        all.append(Spec(scene: "reminders", english: false, dark: true, size: CGSize(width: 520, height: 460)))
+        all.append(Spec(scene: "wizard", english: false, dark: true, size: CGSize(width: 520, height: 420)))
+        all.append(Spec(scene: "wizard-test", english: false, dark: true, size: CGSize(width: 520, height: 420)))
         return all
     }
 
@@ -85,9 +75,16 @@ public enum DesignShots {
             library.installDesignAsk(question: fixture.question, answer: fixture.answer)
             return AnyView(cabinetWindow(library: library, player: player)
                 .background(Color(nsColor: .windowBackgroundColor)))
-        case "call":
+        case "call", "analysis", "stats", "participants":
             library.installDesignPreview(calls: fixture.calls, selection: fixture.calls[0].id)
-            player.tab = .transcript
+            player.tab = ["analysis": CabinetTab.analysis, "stats": .stats, "participants": .people][spec.scene] ?? .transcript
+            return AnyView(cabinetWindow(library: library, player: player)
+                .background(Color(nsColor: .windowBackgroundColor)))
+        case "overview", "calendar", "people", "ask":
+            let page = ["overview": CallLibrary.overviewID, "calendar": CallLibrary.calendarID,
+                        "people": CallLibrary.peopleID, "ask": CallLibrary.askID][spec.scene] ?? CallLibrary.overviewID
+            library.installDesignPreview(calls: fixture.calls, selection: page)
+            library.installDesignPeople(fixture.people)
             return AnyView(cabinetWindow(library: library, player: player)
                 .background(Color(nsColor: .windowBackgroundColor)))
         case "reminders":
@@ -181,9 +178,10 @@ private enum Fixture {
         var question: String
         var answer: AskCalls.Answer
         var tasks: [CallTaskDraft]
+        var people: [Person] = []
     }
 
-    static func make(english: Bool) -> Built {
+    @MainActor static func make(english: Bool) -> Built {
         let zone = TimeZone(identifier: "Europe/Kyiv") ?? .current
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
@@ -209,6 +207,7 @@ private enum Fixture {
             pieces: planPieces(english: english),
             media: media["Design_Plan"]
         )
+        writeExtras(plan: plan, english: english, day: day)
         let demo = call(
             id: "Design_Demo",
             app: "Zoom",
@@ -218,6 +217,7 @@ private enum Fixture {
             started: day(9, 15, 30),
             duration: 26 * 60,
             names: ["Співрозмовник 1": english ? "Iryna Petrenko" : "Ірина Петренко"],
+            suggested: ["Співрозмовник 2": english ? "Andrii Melnyk" : "Андрій Мельник"],
             attendees: english ? ["Iryna Petrenko"] : ["Ірина Петренко"],
             bookmarks: nil,
             pieces: [
@@ -225,6 +225,8 @@ private enum Fixture {
                         text: english
                             ? "Let's show the path, not the settings."
                             : "Покажемо шлях, а не налаштування."),
+                Segment(start: 320, end: 350, speaker: "Співрозмовник 2",
+                        text: english ? "Can we see it on a phone too?" : "А на телефоні це теж можна подивитись?"),
                 Segment(start: 250, end: 310, speaker: "Співрозмовник 1",
                         text: english
                             ? "I'll build the demo on three screens and take out anything that asks about price. They need to see the path, not the rate."
@@ -271,7 +273,36 @@ private enum Fixture {
                           what: english ? "Keep prices unchanged until January" : "Не змінювати ціни до січня",
                           due: nil),
         ]
-        return Built(calls: calls, question: question, answer: answer, tasks: tasks)
+        func person(_ uk: String, _ en: String, _ call: String, _ seconds: Double) -> Person {
+            Person(name: english ? en : uk,
+                   samples: [VoiceSample(call: call, label: "Співрозмовник 1", print: [], seconds: seconds)])
+        }
+        let people = [person("Олена Коваль", "Olena Koval", plan.id, 900),
+                      person("Марко Шевченко", "Marko Shevchenko", plan.id, 420),
+                      person("Ірина Петренко", "Iryna Petrenko", demo.id, 300),
+                      person("Андрій Мельник", "Andrii Melnyk", sync.id, 200)]
+        return Built(calls: calls, question: question, answer: answer, tasks: tasks, people: people)
+    }
+
+    @MainActor private static func writeExtras(plan: CallRecord, english: Bool, day: (Int, Int, Int) -> Date) {
+        guard let home = ProcessInfo.processInfo.environment["ROZMOVA_HOME"] else { return }
+        let report = english
+            ? "## Summary\nThe quarter budget stays flat; the hire waits until April.\n\n## Who does what\n- **Marko Shevchenko**: month-by-month budget table, by Friday\n- **Olena Koval**: sign off the table with finance\n\n## Open questions\n- Do we need a fourth seat in April?"
+            : "## Підсумок\nБюджет кварталу не росте, найм відкладено до квітня.\n\n## Хто що робить\n- **Марко Шевченко**: таблиця бюджету по місяцях, до п'ятниці\n- **Олена Коваль**: погодити таблицю з фінансами\n\n## Відкриті питання\n- Чи потрібна четверта ставка у квітні?"
+        let file = Analyst.file(plan.layout)
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? report.write(to: file, atomically: true, encoding: .utf8)
+        let iso = ISO8601DateFormatter()
+        func event(_ title: String, _ d: Int, _ hour: Int, _ online: Bool) -> [String: Any] {
+            ["title": title, "start": iso.string(from: day(d, hour, 0)), "end": iso.string(from: day(d, hour + 1, 0)),
+             "calendar": english ? "Work" : "Робота", "online": online]
+        }
+        let events = [event(english ? "Client call" : "Дзвінок з клієнтом", 11, 17, true),
+                      event(english ? "Shoot" : "Зйомка", 12, 10, false),
+                      event(english ? "Weekly review" : "Щотижневий огляд", 14, 14, true)]
+        let url = Prefs.appFolder.appendingPathComponent("demo-events.json")
+        try? FileManager.default.createDirectory(at: Prefs.appFolder, withIntermediateDirectories: true)
+        try? JSONSerialization.data(withJSONObject: events).write(to: url)
     }
 
     private static func planPieces(english: Bool) -> [Segment] {
@@ -390,6 +421,7 @@ private enum Fixture {
         started: Date,
         duration: Double,
         names: [String: String],
+        suggested: [String: String]? = nil,
         attendees: [String],
         bookmarks: [Double]?,
         pieces: [Segment],
@@ -406,6 +438,7 @@ private enum Fixture {
             speakerNames: names,
             event: EventLink(title: eventTitle, start: started, end: started.addingTimeInterval(duration),
                              calendar: calendarName, attendees: attendees),
+            suggested: suggested,
             bookmarks: bookmarks
         )
         return CallRecord(id: id, meta: meta, pieces: pieces)
