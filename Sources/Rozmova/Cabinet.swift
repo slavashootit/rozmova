@@ -285,7 +285,8 @@ struct AppBadge: View {
     let size: CGFloat
 
     var body: some View {
-        let color = DS.appColor(app)
+        // Calls carry the brand accent; the app is told apart by its symbol, not its colour.
+        let color = DS.accent
         Image(systemName: AppStyle.symbol(app))
             .font(.system(size: size * 0.42, weight: .medium))
             .foregroundStyle(color)

@@ -108,7 +108,7 @@ final class CalendarEvents: ObservableObject {
         guard let data = try? Data(contentsOf: url), let list = try? decoder.decode([DemoEvent].self, from: data) else { return [] }
         return list.map { event in
             CalEvent(id: "\(event.title)@\(event.start.timeIntervalSince1970)", title: event.title, start: event.start,
-                     end: event.end, calendar: event.calendar, color: event.online ? .systemTeal : .systemOrange,
+                     end: event.end, calendar: event.calendar, color: event.online ? .systemBlue : .systemOrange,
                      onlineLink: event.online ? URL(string: "https://meet.google.com/demo") : nil,
                      hasAttendees: event.online)
         }

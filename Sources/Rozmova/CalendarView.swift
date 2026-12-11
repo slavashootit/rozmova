@@ -131,12 +131,12 @@ struct CalendarView: View {
     private var legend: some View {
         HStack(spacing: 16) {
             HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 3).fill(DS.appColor("Zoom").opacity(0.3)).frame(width: 14, height: 10)
+                RoundedRectangle(cornerRadius: 3).fill(DS.accent.opacity(0.3)).frame(width: 14, height: 10)
                 Text(tr("записаний дзвінок", "recorded call"))
             }
             HStack(spacing: 6) {
                 RoundedRectangle(cornerRadius: 3)
-                    .strokeBorder(DS.appColor("Zoom"), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                    .strokeBorder(DS.accent, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                     .frame(width: 14, height: 10)
                 Text(tr("подія з календаря", "calendar event"))
             }
@@ -223,7 +223,7 @@ struct CalendarView: View {
     private func callCard(_ call: CallRecord) -> some View {
         Button { library.selection = call.id } label: {
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 2).fill(DS.appColor(call.meta.app)).frame(width: 4)
+                RoundedRectangle(cornerRadius: 2).fill(DS.accent).frame(width: 4)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(call.title).font(DS.font(14, .semibold)).multilineTextAlignment(.leading)
                     Text("\(Format.timeRange(call.meta.started, call.meta.duration)) · \(Format.minutes(call.meta.duration))")
@@ -372,7 +372,7 @@ private struct DayCell: View {
         case .call(let call):
             Button { library.selection = call.id } label: {
                 chip(time: Self.time(call.meta.started), title: call.title)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(DS.appColor(call.meta.app).opacity(0.18)))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(DS.accent.opacity(0.18)))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

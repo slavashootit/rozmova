@@ -76,6 +76,9 @@ public enum DesignShots {
         var all = pages.map { Spec(scene: $0, english: false, dark: true, size: wide) }
         all.append(Spec(scene: "call", english: false, dark: true, size: CGSize(width: 960, height: 600)))
         all.append(Spec(scene: "overview", english: false, dark: true, size: CGSize(width: 960, height: 600)))
+        all.append(Spec(scene: "overview", english: false, dark: true, size: CGSize(width: 1200, height: 800)))
+        // A month of daily bars: the case that once pushed the page past a 1200-wide window.
+        all.append(Spec(scene: "overview-weeks", english: false, dark: true, size: CGSize(width: 1200, height: 800)))
         all.append(Spec(scene: "call", english: true, dark: true, size: wide))
         all.append(Spec(scene: "guest", english: false, dark: true, size: wide))
         all.append(Spec(scene: "reminders", english: false, dark: true, size: CGSize(width: 520, height: 460)))
@@ -108,6 +111,11 @@ public enum DesignShots {
             library.installDesignPreview(calls: fixture.calls, selection: fixture.calls[1].id)
             library.installDesignPeople(fixture.people)
             player.tab = .people
+            return AnyView(cabinetWindow(library: library, player: player)
+                .background(Color(nsColor: .windowBackgroundColor)))
+        case "overview-weeks":
+            library.installDesignPreview(calls: fixture.calls + Fixture.earlierWeeks(), selection: CallLibrary.overviewID)
+            library.installDesignPeople(fixture.people)
             return AnyView(cabinetWindow(library: library, player: player)
                 .background(Color(nsColor: .windowBackgroundColor)))
         case "overview", "calendar", "people", "ask":
@@ -448,6 +456,21 @@ private enum Fixture {
 
         Олена окремо нагадала, що без таблиці фінанси не встигнуть погодити план [\(src(2))].
         """
+    }
+
+    /// Short calls over the four weeks before the main fixture, for the daily chart at its widest.
+    static func earlierWeeks() -> [CallRecord] {
+        let zone = TimeZone(identifier: "Europe/Kyiv") ?? .current
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let today = calendar.startOfDay(for: Date())
+        return [27, 24, 22, 19, 17, 15, 12, 10, 6, 5].enumerated().map { index, back in
+            let started = calendar.date(byAdding: .day, value: -back, to: today)!.addingTimeInterval(11 * 3600)
+            return call(id: "Design_Earlier_\(index)", app: index % 2 == 0 ? "Zoom" : "Telegram", title: nil,
+                        eventTitle: "Дзвінок \(index + 1)", calendarName: "Робота", started: started,
+                        duration: Double(12 + index * 4) * 60, names: [:], attendees: [], bookmarks: nil,
+                        pieces: [], media: nil)
+        }
     }
 
     private static func call(

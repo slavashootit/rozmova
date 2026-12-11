@@ -74,7 +74,7 @@ struct OverviewView: View {
                                                description: Text(tr("Обери довший період або запиши дзвінок.", "Pick a longer period or record a call.")))
                             .frame(maxWidth: .infinity, minHeight: 300)
                     } else {
-                        hero(overview, wide: wide).modifier(appear(1))
+                        hero(overview, wide: wide, room: box.size.width - (wide ? 64 : 48)).modifier(appear(1))
                         metrics(overview, columns: wide ? 4 : 2).modifier(appear(2))
                         people(overview).modifier(appear(3))
                         pair(wide) {
@@ -128,7 +128,8 @@ struct OverviewView: View {
 
     // MARK: Total time and the days that make it
 
-    private func hero(_ overview: Overview, wide: Bool) -> some View {
+    /// `room` is the page's width inside its margins: the chart sits beside the total only while it fits there.
+    private func hero(_ overview: Overview, wide: Bool, room: CGFloat) -> some View {
         let total = Format.minutes(overview.hours * 3600)
         let average = Int(overview.averageMinutes.rounded())
         let note = "\(Format.calls(overview.calls)) · " + tr("у середньому \(average) хв", "\(average) min on average")
@@ -137,10 +138,13 @@ struct OverviewView: View {
             Text(total).font(DS.title(40)).monospacedDigit().lineLimit(1).fixedSize()
             Text(note).font(DS.font(13)).foregroundStyle(DS.secondary)
         }
-        let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 32)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+        let bars = bars(overview)
+        // Each day needs about 18 pt for its label, plus the scale and the card's padding.
+        let beside = wide && room - 40 - 260 - 32 >= CGFloat(bars.count) * 18 + 70
+        let layout = beside ? AnyLayout(HStackLayout(alignment: .top, spacing: 32)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
         return layout {
             figure.frame(minWidth: 260, alignment: .leading)
-            ActivityChart(bars: bars(overview), weeks: isDaily(overview))
+            ActivityChart(bars: bars, weeks: isDaily(overview))
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -484,7 +488,9 @@ private struct ActivityChart: View {
                                 Text((index * 7 + position) % (roomy ? 1 : sparse) == 0 ? bar.label : " ")
                                     .font(DS.mono(12, medium: bar.isCurrent))
                                     .foregroundStyle(bar.isCurrent ? DS.text : DS.tertiary)
-                                    .fixedSize()
+                                    // Shrinks instead of widening the page past a narrow window.
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
                                     .frame(maxWidth: .infinity)
                             }
                         }
