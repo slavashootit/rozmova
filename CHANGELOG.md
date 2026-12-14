@@ -5,6 +5,8 @@ Dates are taken from the tagged commits.
 
 ## [Unreleased]
 
+- Your voice keeps recording when headphones run flat or disconnect mid-call: the microphone capture is rebuilt on the new device, and if the input stalls or turns into pure silence it moves to the Mac's built-in microphone
+
 ## [0.16.0] — 2026-12-12
 
 - New look: dark theme, violet accent, two-bubble icon and menu bar signs, sectioned settings that never show API keys
